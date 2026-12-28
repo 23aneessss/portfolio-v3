@@ -202,6 +202,9 @@ import Base from '../layouts/Base.astro';
     cursor: grabbing;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
   }
+  .physics-root :global(.chip.emerging) {
+    pointer-events: none;
+  }
   .physics-root :global(.chip.absorbed) {
     transition: transform 0.25s ease-in;
   }

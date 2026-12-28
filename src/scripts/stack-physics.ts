@@ -2,7 +2,7 @@
  * Folder-toy physics for the Tech Stack page.
  *
  * Each station is a 3D folder with a set of tech icons "living" inside it.
- * Hovering (or tapping) a folder makes its icons burst out and float around.
+ * Hovering (or tapping) a folder sends its icons gliding into a floating row.
  * Each icon floats for ~10s; if it isn't dragged back into its folder in time,
  * gravity kicks in and it tumbles to the floor. Icons are draggable at any
  * moment — dropping one on its home folder puts it back.
@@ -21,23 +21,33 @@ export interface StationDef {
 }
 
 const CHIP = 62; // icon card square, px
-const SLOT_W = CHIP + 14; // horizontal spacing between line slots
-const POP_MS = 60; // delay between pops in a burst
+const SLOT_GAP = 12;
+const SLOT_W = CHIP + SLOT_GAP;
+const LAUNCH_INTERVAL = 58; // ms between icons leaving the folder
 const FLOAT_MS = 10_000; // how long each icon holds the line before falling
 const DROP_MARGIN = 30; // px around the folder that still counts as "home"
 const SPRING = 0.0002; // steering strength toward the line slot
-const POP_AIM = 0.06; // launch speed as a fraction of the distance to the slot
 const FLOATING_GROUP = -1; // Matter group: same negative group = never collide
 const REBURST_COOLDOWN = 900; // ms after re-homing before hover can burst again
 
+interface Launch {
+  origin: Matter.Vector;
+  startedAt: number;
+  duration: number;
+  lift: number;
+  tilt: number;
+  scale: number;
+}
+
 interface Chip {
+  item: StackItem;
   el: HTMLDivElement;
   body: Matter.Body;
   station: StationDef;
   floatUntil: number;
   phase: number; // desyncs the drift wobble
-  /** slot in the floating line the icon steers toward */
-  target: { x: number; y: number };
+  target: Matter.Vector;
+  launch: Launch | null;
 }
 
 function makeChipEl(item: StackItem): HTMLDivElement {
@@ -52,8 +62,69 @@ function makeChipEl(item: StackItem): HTMLDivElement {
   return el;
 }
 
-function stationRect(st: StationDef): DOMRect {
-  return st.el.getBoundingClientRect();
+function floatingLayout(root: HTMLElement, station: StationDef) {
+  const room = root.getBoundingClientRect();
+  const folder = (station.el.querySelector('canvas') ?? station.el).getBoundingClientRect();
+  const narrow = window.matchMedia('(max-width: 760px)').matches;
+  const origin = {
+    x: folder.left - room.left + folder.width / 2,
+    y: folder.top - room.top + folder.height * 0.48,
+  };
+  const gutter = 12;
+  const left = narrow ? gutter : folder.right - room.left + 34;
+  const perRow = Math.max(1, Math.floor((room.width - left - gutter + SLOT_GAP) / SLOT_W));
+  const rowCount = Math.ceil(station.items.length / perRow);
+  const top = CHIP / 2 + 10;
+  const bottom = Math.max(top, room.height - CHIP / 2 - 18);
+  const rowStep = Math.min(CHIP + 16, (bottom - top) / Math.max(1, rowCount - 1));
+  const rowSpan = (rowCount - 1) * rowStep;
+  const firstRow = narrow
+    ? Math.max(top, Math.min(folder.bottom - room.top + 56, bottom - rowSpan))
+    : Math.min(bottom, Math.max(origin.y, top + rowSpan));
+
+  return {
+    origin,
+    slot(index: number): Matter.Vector {
+      const row = Math.floor(index / perRow);
+      const count = Math.min(perRow, station.items.length - row * perRow);
+      const start = narrow ? (room.width - count * SLOT_W + SLOT_GAP) / 2 : left;
+      return {
+        x: start + CHIP / 2 + (index % perRow) * SLOT_W,
+        y: firstRow + row * (narrow ? rowStep : -rowStep),
+      };
+    },
+  };
+}
+
+function finishLaunch(chip: Chip): void {
+  chip.launch = null;
+  chip.el.style.opacity = '';
+  chip.el.classList.remove('emerging');
+  chip.body.collisionFilter.mask = 0xffffffff;
+}
+
+function guideLaunch(chip: Chip, launch: Launch, now: number): void {
+  const progress = Math.min(1, (now - launch.startedAt) / launch.duration);
+  const t = 1 - (1 - progress) ** 2;
+  const u = 1 - t;
+  const { origin, lift } = launch;
+  const { target, body } = chip;
+  // A cubic curve lifts the card clear of the folder before fanning it toward its slot.
+  const leadX = target.x - (target.x - origin.x) * 0.22;
+  const liftY = Math.max(CHIP / 2 + 10, origin.y - lift);
+  const leadY = Math.max(CHIP / 2 + 10, target.y - lift * 0.65);
+  Matter.Body.setPosition(body, {
+    x: u ** 3 * origin.x + 3 * u * u * t * origin.x + 3 * u * t * t * leadX + t ** 3 * target.x,
+    y: u ** 3 * origin.y + 3 * u * u * t * liftY + 3 * u * t * t * leadY + t ** 3 * target.y,
+  });
+  Matter.Body.setAngle(body, Math.sin(Math.PI * t) * launch.tilt);
+  launch.scale = 1 - 0.52 * (1 - Math.min(1, progress / 0.7)) ** 3;
+  chip.el.style.opacity = String(Math.min(1, progress / 0.24));
+  if (progress >= 0.24 && body.collisionFilter.mask === 0) {
+    chip.el.classList.remove('emerging');
+    body.collisionFilter.mask = 0xffffffff;
+  }
+  if (progress === 1) finishLaunch(chip);
 }
 
 /** Static-list fallback when the visitor prefers reduced motion. */
@@ -124,66 +195,45 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
     const pending = home.get(st)!;
     if (!pending.length) return;
     const batch = pending.splice(0);
-    const rr = rootRect();
-    const fr = stationRect(st);
-    // pop from the folder mouth…
-    const mx = fr.left - rr.left + fr.width / 2;
-    const my = fr.top - rr.top + fr.height / 3;
-    // …into a horizontal line. Wide screens get the line to the RIGHT of the
-    // folder, wrapping upward. Narrow screens (phones) have no usable room
-    // there, so the line goes BELOW the folders across the full width and
-    // wraps downward — otherwise the icons pile into a 3-wide sliver.
-    // needs room for a real line, not two icons stacked in a sliver — below
-    // ~5 slots the right-hand layout stops reading as a line at all
-    const rightRoom = root.clientWidth - (fr.right - rr.left) - 24;
-    const narrow = rightRoom < SLOT_W * 5;
-
-    const startX = narrow ? 16 + CHIP / 2 : fr.right - rr.left + 34 + CHIP / 2;
-    const rowY = narrow
-      ? fr.bottom - rr.top + 46 + CHIP / 2
-      : fr.top - rr.top + fr.height / 2 - 16;
-    const rowStep = narrow ? CHIP + 16 : -(CHIP + 16); // down on phones, up on desktop
-    const perRow = Math.max(1, Math.floor((root.clientWidth - startX - 16) / SLOT_W));
+    const { origin, slot } = floatingLayout(root, st);
 
     batch.forEach((item, i) => {
       window.setTimeout(() => {
-        const tx = startX + (i % perRow) * SLOT_W;
-        const ty = rowY + Math.floor(i / perRow) * rowStep;
+        const index = st.items.indexOf(item);
+        const target = slot(index);
+        const distance = Math.hypot(target.x - origin.x, target.y - origin.y);
+        const duration = Math.min(820, 500 + distance * 0.34);
+        const startedAt = engine.timing.timestamp;
         const el = makeChipEl(item);
-        el.style.transform = `translate(${mx - CHIP / 2}px, ${my - CHIP / 2}px)`;
-        root.appendChild(el);
-        const body = Matter.Bodies.rectangle(mx, my, CHIP, CHIP, {
+        el.classList.add('emerging');
+        el.style.opacity = '0';
+        const body = Matter.Bodies.rectangle(origin.x, origin.y, CHIP, CHIP, {
           chamfer: { radius: 16 },
           restitution: 0.4,
           friction: 0.15,
-          frictionAir: 0.09, // damped while it travels to / holds the line
-          // a shared negative group means chips never collide with each other
-          // while they hold the line — otherwise they shove each other out of
-          // their slots and pile up. Walls/floor stay in group 0, so those
-          // collisions still happen. Restored to 0 when the chip falls.
-          collisionFilter: { group: FLOATING_GROUP, category: 1, mask: 0xffffffff },
+          frictionAir: 0.09,
+          collisionFilter: { group: FLOATING_GROUP, category: 1, mask: 0 },
         });
-        // launch it AT its slot rather than nudging it and waiting for the
-        // spring to drag it there — that slow drift is what read as laggy
-        const ax = tx - mx;
-        const ay = ty - my;
-        const dist = Math.hypot(ax, ay) || 1;
-        const speed = dist * POP_AIM;
-        Matter.Body.setVelocity(body, {
-          x: (ax / dist) * speed,
-          y: (ay / dist) * speed - 3, // a little lift so it clears the folder
-        });
-        Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.1);
+        root.appendChild(el);
         Matter.World.add(world, body);
         chips.add({
+          item,
           el,
           body,
           station: st,
-          floatUntil: performance.now() + FLOAT_MS,
-          phase: Math.random() * Math.PI * 2,
-          target: { x: tx, y: ty },
+          floatUntil: startedAt + duration + FLOAT_MS,
+          phase: index * 0.7,
+          target,
+          launch: {
+            origin,
+            startedAt,
+            duration,
+            lift: Math.min(96, 58 + distance * 0.045),
+            tilt: index % 2 === 0 ? -0.17 : 0.13,
+            scale: 0.48,
+          },
         });
-      }, i * POP_MS);
+      }, i * LAUNCH_INTERVAL);
     });
     st.el.dispatchEvent(new CustomEvent('stack:burst', { bubbles: true }));
   };
@@ -196,22 +246,23 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
     });
   }
 
-  // while an icon is in its float window: cancel gravity and steer it toward
-  // its slot in the line (with a soft bob); when the window ends, restore
-  // normal air friction and let gravity take it
   Matter.Events.on(engine, 'beforeUpdate', () => {
-    const now = performance.now();
+    const now = engine.timing.timestamp;
     for (const c of chips) {
       if (now < c.floatUntil) {
         const g = gravityForceY() * c.body.mass;
-        const dx = c.target.x - c.body.position.x;
-        const dy = c.target.y + Math.sin(now / 800 + c.phase) * 6 - c.body.position.y;
-        Matter.Body.applyForce(c.body, c.body.position, {
-          x: dx * SPRING * c.body.mass,
-          y: -g + dy * SPRING * c.body.mass,
-        });
-        // keep the card readable while it holds the line
-        Matter.Body.setAngularVelocity(c.body, c.body.angularVelocity * 0.9 - c.body.angle * 0.03);
+        Matter.Body.applyForce(c.body, c.body.position, { x: 0, y: -g });
+        if (c.launch) {
+          guideLaunch(c, c.launch, now);
+        } else if (!c.el.classList.contains('dragging')) {
+          const dx = c.target.x - c.body.position.x;
+          const dy = c.target.y + Math.sin(now / 800 + c.phase) * 6 - c.body.position.y;
+          Matter.Body.applyForce(c.body, c.body.position, {
+            x: dx * SPRING * c.body.mass,
+            y: dy * SPRING * c.body.mass,
+          });
+          Matter.Body.setAngularVelocity(c.body, c.body.angularVelocity * 0.9 - c.body.angle * 0.03);
+        }
       } else if (c.body.frictionAir > 0.03) {
         // float window over: normal air drag, and chips collide again so they
         // land and stack on the floor instead of passing through each other
@@ -237,7 +288,7 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
 
   const overHome = (c: Chip) => {
     const rr = rootRect();
-    const fr = stationRect(c.station);
+    const fr = c.station.el.getBoundingClientRect();
     const x = c.body.position.x + rr.left;
     const y = c.body.position.y + rr.top;
     return (
@@ -250,7 +301,10 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
 
   Matter.Events.on(mouseConstraint, 'startdrag', (ev) => {
     const c = chipByBody((ev as unknown as { body: Matter.Body }).body);
-    if (c) c.el.classList.add('dragging');
+    if (c) {
+      if (c.launch) finishLaunch(c);
+      c.el.classList.add('dragging');
+    }
     dragging = true;
   });
 
@@ -265,12 +319,12 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
       // put it back home
       chips.delete(c);
       Matter.World.remove(world, c.body);
-      const fr = stationRect(c.station);
+      const fr = c.station.el.getBoundingClientRect();
       const rr = rootRect();
       c.el.classList.add('absorbed');
       c.el.style.transform = `translate(${fr.left - rr.left + fr.width / 2 - CHIP / 2}px, ${fr.top - rr.top + fr.height / 2 - CHIP / 2}px) scale(0.1)`;
       setTimeout(() => c.el.remove(), 260);
-      home.get(c.station)!.push({ name: c.el.title, icon: (c.el.querySelector('img') as HTMLImageElement).src });
+      home.get(c.station)!.push(c.item);
       c.station.el.dispatchEvent(new CustomEvent('stack:home', { bubbles: true }));
     }
   });
@@ -286,7 +340,9 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
   Matter.Runner.run(runner, engine);
   const sync = () => {
     for (const c of chips) {
-      c.el.style.transform = `translate(${c.body.position.x - CHIP / 2}px, ${c.body.position.y - CHIP / 2}px) rotate(${c.body.angle}rad)`;
+      const { position, angle } = c.body;
+      const scale = c.launch ? ` scale(${c.launch.scale})` : '';
+      c.el.style.transform = `translate(${position.x - CHIP / 2}px, ${position.y - CHIP / 2}px) rotate(${angle}rad)${scale}`;
     }
     requestAnimationFrame(sync);
   };
