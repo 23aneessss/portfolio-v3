@@ -95,6 +95,11 @@ import Base from '../layouts/Base.astro';
 </script>
 
 <style>
+  :global(html:has(#physics-root)) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   .header {
     display: flex;
     align-items: baseline;
