@@ -8,7 +8,7 @@
  * `shots` stays empty until real screenshots are captured.
  */
 
-export type Status = 'shipped' | 'source-only' | 'prototype';
+export type Status = 'shipped' | 'source-only' | 'source-available' | 'prototype';
 
 export interface Project {
   /** terminal command name — must stay unique */
@@ -40,6 +40,25 @@ export interface Project {
 const GH = 'https://github.com/23aneessss';
 
 export const PROJECTS: Project[] = [
+  {
+    slug: 'skimcut',
+    logo: '/logos/skimcut.png',
+    name: 'Skimcut',
+    tagline: 'Instagram and YouTube on iPhone, one clip at a time.',
+    summary:
+      'Skimcut opens Instagram and YouTube in a native iPhone app. On Instagram, you can open a Reel someone sent you and return to the conversation when you’re done. On YouTube, regular videos, channels, and search stay available while Shorts are filtered out.',
+    built: [
+      'A two-platform SwiftUI launcher and a compact WebKit browser that keeps sign-in sessions on the device',
+      'A single-Reel session that stops playback and returns to the previous page when you swipe to the next clip',
+      'Local YouTube filters that hide Shorts from navigation and search results and block direct Shorts links',
+      'Navigation policy tests, local WebKit fixtures, and simulator tests for the Reel swipe gesture',
+    ],
+    stack: ['Swift', 'SwiftUI', 'WebKit', 'JavaScript', 'CSS', 'iOS 17+'],
+    status: 'source-available',
+    year: '2026',
+    repo: `${GH}/Skimcut`,
+    shots: [],
+  },
   {
     slug: 'orbit-desktop',
     logo: '/logos/orbit-desktop.png',
@@ -285,5 +304,6 @@ export const PROJECTS: Project[] = [
 export const STATUS_LABEL: Record<Status, string> = {
   shipped: 'Shipped · downloadable',
   'source-only': 'Open source · build from source',
+  'source-available': 'Source available · build with Xcode',
   prototype: 'Working prototype',
 };
