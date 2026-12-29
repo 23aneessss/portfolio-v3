@@ -3,9 +3,14 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
 ---
 
 <button class="build-launcher" id="stack-build-launcher" type="button" aria-haspopup="dialog" aria-controls="stack-builder" hidden>
-  <span class="build-mark" aria-hidden="true"></span>
-  Build plate
+  <span class="build-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+  <span class="build-launcher-copy">
+    <strong>Build plate</strong>
+    <span>Turn tech icons into bricks</span>
+  </span>
+  <span class="build-launcher-arrow" aria-hidden="true">→</span>
 </button>
+<span class="builder-sr-only" id="stack-build-status" role="status"></span>
 
 <dialog class="builder" id="stack-builder" aria-labelledby="builder-title">
   <div class="builder-layout">
@@ -38,7 +43,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
       </div>
       <div class="builder-stage">
         <canvas data-plate width="720" height="470" tabindex="0" aria-label="3D build plate" aria-describedby="builder-keys"></canvas>
-        <p class="builder-keys" id="builder-keys">Use arrow keys to select a square, Enter to place, and Delete to remove the top cube. Use Shift and the arrow keys to orbit, and plus or minus to zoom.</p>
+        <p class="builder-sr-only" id="builder-keys">Use arrow keys to select a square, Enter to place, and Delete to remove the top cube. Use Shift and the arrow keys to orbit, and plus or minus to zoom.</p>
       </div>
       <footer class="builder-footer">
         <div class="builder-tools" aria-label="Build tools" role="group">
@@ -74,35 +79,74 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
 <style>
   .build-launcher {
     position: fixed;
-    top: 34px;
-    right: clamp(20px, 4vw, 56px);
+    bottom: max(clamp(96px, 15dvh, 142px), calc(env(safe-area-inset-bottom) + 72px));
+    left: 50%;
+    translate: -50% 0;
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 10px 14px;
-    border: 1px solid #d3e2f0;
-    border-radius: 12px;
-    background: #f3f8fe;
-    color: #254467;
-    box-shadow: 0 3px 12px #223f6314;
+    gap: 12px;
+    width: max-content;
+    max-width: calc(100% - 28px);
+    padding: 10px 14px 10px 12px;
+    border: 1px solid #353535;
+    border-radius: 16px;
+    background: #141414;
+    color: #fafafa;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 22%), 0 2px 4px rgb(0 0 0 / 15%);
+    appearance: none;
     font-family: inherit;
-    font-size: 14px;
-    font-weight: 650;
-    line-height: 1.2;
+    text-align: left;
     cursor: pointer;
-    animation: build-unlock 300ms ease-out both;
+    transition: background 150ms ease, transform 150ms ease;
+    animation: build-unlock 480ms cubic-bezier(0.2, 0.75, 0.32, 1) backwards;
   }
   .build-launcher[hidden] { display: none; }
-  .build-launcher:hover { background: #e7f2ff; }
+  .build-launcher:hover { background: #2c2c2c; transform: translateY(-2px); }
+  .build-launcher:active { transform: translateY(1px); }
+  .build-launcher:focus-visible { border-radius: 16px; }
+  .build-launcher-copy {
+    display: grid;
+    gap: 3px;
+    line-height: 1.2;
+  }
+  .build-launcher-copy strong { font-size: 16px; }
+  .build-launcher-copy > span { color: #c4c4c4; font-size: 12px; }
+  .build-launcher-arrow {
+    margin-inline-start: 4px;
+    color: #6fbbff;
+    font-size: 21px;
+    line-height: 1;
+  }
   .build-mark {
-    width: 15px;
+    position: relative;
+    flex: 0 0 40px;
+    height: 34px;
+  }
+  .build-mark > span {
+    position: absolute;
+    bottom: 4px;
+    left: 3px;
+    width: 16px;
     height: 15px;
-    border: 2px solid #477eaf;
     border-radius: 4px;
-    background: linear-gradient(135deg, #e6f4ff 45%, #9accfb 45%);
-    box-shadow: 1px 2px 0 #477eaf;
-    transform: rotate(-12deg);
+    background: var(--brick, #6fbbff);
+    box-shadow: inset 0 1px rgb(255 255 255 / 40%), 0 3px color-mix(in srgb, var(--brick, #6fbbff) 55%, #141414);
+    rotate: var(--tilt, -10deg);
+    animation: brick-snap 420ms cubic-bezier(0.2, 0.75, 0.3, 1) var(--delay, 90ms) backwards;
+  }
+  .build-mark > span:nth-child(2) {
+    --brick: #ffb866;
+    --tilt: 11deg;
+    --delay: 155ms;
+    left: 21px;
+  }
+  .build-mark > span:nth-child(3) {
+    --brick: #b59dfb;
+    --tilt: -5deg;
+    --delay: 230ms;
+    bottom: 20px;
+    left: 12px;
   }
 
   .builder {
@@ -325,7 +369,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     font-size: 12px;
     line-height: 1.4;
   }
-  .builder-keys {
+  .builder-sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -442,7 +486,13 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
 
   @keyframes build-unlock {
-    from { opacity: 0; transform: translateY(5px); }
+    from { opacity: 0; transform: translateY(32px) scale(0.94); }
+    72% { opacity: 1; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes brick-snap {
+    from { opacity: 0; transform: translateY(-16px) scale(0.85); }
+    70% { opacity: 1; transform: translateY(1px); }
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes builder-open {
@@ -451,11 +501,6 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
 
   @media (max-width: 760px) {
-    .build-launcher {
-      top: auto;
-      bottom: max(16px, env(safe-area-inset-bottom));
-      right: 15px;
-    }
     .builder { width: calc(100% - 20px); }
     .builder-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -494,6 +539,8 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
 
   @media (prefers-reduced-motion: reduce) {
     .build-launcher,
+    .build-mark > span,
     .builder[open] { animation: none; }
+    .build-launcher { transition: none; }
   }
 </style>

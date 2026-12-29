@@ -37,6 +37,7 @@ export function initStackBuilder(
 
   const tray = dialog.querySelector<HTMLElement>('[data-tray]')!;
   const trayHint = dialog.querySelector<HTMLElement>('[data-tray-hint]')!;
+  const unlockStatus = document.getElementById('stack-build-status');
   const status = dialog.querySelector<HTMLElement>('[data-status]')!;
   const undoButton = dialog.querySelector<HTMLButtonElement>('[data-undo]')!;
   const eraseButton = dialog.querySelector<HTMLButtonElement>('[data-erase]')!;
@@ -403,7 +404,10 @@ export function initStackBuilder(
     entry.group.hidden = false;
     unlocked++;
     trayHint.hidden = unlocked === trayPieces.size;
-    launcher.hidden = false;
+    if (launcher.hidden) {
+      launcher.hidden = false;
+      if (unlockStatus) unlockStatus.textContent = 'Build plate unlocked. Use the tech icons as bricks.';
+    }
     if (!selected) select(entry);
   };
 }
