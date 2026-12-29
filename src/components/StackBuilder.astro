@@ -94,9 +94,8 @@ import { EXPORT_CREDIT, EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } fro
 <style>
   .build-launcher {
     position: fixed;
-    bottom: max(clamp(96px, 15dvh, 142px), calc(env(safe-area-inset-bottom) + 72px));
-    left: 50%;
-    translate: -50% 0;
+    top: 34px;
+    right: clamp(20px, 4vw, 56px);
     z-index: 4;
     display: flex;
     align-items: center;
@@ -536,6 +535,11 @@ import { EXPORT_CREDIT, EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } fro
   }
 
   @media (max-width: 760px) {
+    .build-launcher {
+      top: auto;
+      right: 15px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+    }
     .builder { width: calc(100% - 20px); }
     .builder-layout {
       grid-template-columns: minmax(0, 1fr);
