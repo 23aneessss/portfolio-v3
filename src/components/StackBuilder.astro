@@ -45,13 +45,32 @@ import { MAX_STACK } from '../scripts/stack-plate';
           <button type="button" data-erase aria-pressed="false" disabled>Erase</button>
           <button type="button" data-undo disabled>Undo</button>
         </div>
-        <button class="builder-save" type="button" data-save disabled>
-          <span aria-hidden="true">↓</span> <span data-save-label>Save PNG</span>
+        <button class="builder-save" type="button" data-preview aria-haspopup="dialog" aria-controls="stack-export-preview" disabled>
+          <span data-preview-label>Preview PNG</span>
         </button>
         <output class="builder-status" data-status aria-live="polite"></output>
       </footer>
     </div>
   </div>
+</dialog>
+
+<dialog class="builder builder-preview" id="stack-export-preview" aria-labelledby="stack-export-title">
+  <header class="builder-header">
+    <div>
+      <h2 id="stack-export-title">PNG preview</h2>
+      <p>1600 × 1600 pixels</p>
+    </div>
+    <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview">×</button>
+  </header>
+  <div class="builder-preview-image">
+    <img data-export-image width="1600" height="1600" alt="Your build beside Aness’s smiling mascot" />
+  </div>
+  <footer class="builder-preview-footer">
+    <button class="builder-preview-back" type="button" data-preview-close>Back to build</button>
+    <a class="builder-save" data-export-download download="tech-stack-build.png">
+      <span aria-hidden="true">↓</span> Download PNG
+    </a>
+  </footer>
 </dialog>
 
 <style>
@@ -302,6 +321,7 @@ import { MAX_STACK } from '../scripts/stack-plate';
   }
   .builder-tools { display: flex; gap: 6px; }
   .builder-tools button,
+  .builder-preview-back,
   .builder-save {
     appearance: none;
     min-height: 38px;
@@ -316,7 +336,8 @@ import { MAX_STACK } from '../scripts/stack-plate';
     white-space: nowrap;
     cursor: pointer;
   }
-  .builder-tools button:hover:not(:disabled) { background: #e6effa; }
+  .builder-tools button:hover:not(:disabled),
+  .builder-preview-back:hover { background: #e6effa; }
   .builder-tools button[aria-pressed='true'] {
     border-color: #e6b3bd;
     background: #ffe9ed;
@@ -329,6 +350,7 @@ import { MAX_STACK } from '../scripts/stack-plate';
     border-color: #20497b;
     background: #20497b;
     color: #fff;
+    text-decoration: none;
   }
   .builder-save > [aria-hidden] { font-size: 17px; line-height: 1; }
   .builder-save:hover:not(:disabled) { background: #316096; }
@@ -339,6 +361,30 @@ import { MAX_STACK } from '../scripts/stack-plate';
     min-height: 17px;
     color: #4e6279;
     font-size: 12px;
+  }
+  .builder-preview {
+    width: min(100% - 32px, 720px);
+  }
+  .builder-preview-image {
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    background: #edf3fa;
+  }
+  .builder-preview-image img {
+    display: block;
+    width: min(100%, max(180px, 100dvh - 185px));
+    height: auto;
+    border-radius: 10px;
+    background: #e6eef7;
+  }
+  .builder-preview-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid #dde7f0;
   }
 
   @keyframes build-unlock {

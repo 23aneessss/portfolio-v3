@@ -144,6 +144,7 @@ import StackBuilder from '../components/StackBuilder.astro';
   const onPieceAvailable = initStackBuilder(
     document.querySelector<HTMLButtonElement>('#stack-build-launcher')!,
     document.querySelector<HTMLDialogElement>('#stack-builder')!,
+    document.querySelector<HTMLDialogElement>('#stack-export-preview')!,
     stations,
   );
   initStackPhysics(root, stations, onPieceAvailable);

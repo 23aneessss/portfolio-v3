@@ -21,20 +21,18 @@ const KEY_MOVES: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
 };
 
-async function saveBuild(output: HTMLCanvasElement): Promise<void> {
+async function encodePng(output: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('PNG encoding failed');
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'tech-stack-build.png';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return blob;
 }
 
-export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialogElement, groups: PieceGroup[]) {
+export function initStackBuilder(
+  launcher: HTMLButtonElement,
+  dialog: HTMLDialogElement,
+  preview: HTMLDialogElement,
+  groups: PieceGroup[],
+) {
   const canvas = dialog.querySelector<HTMLCanvasElement>('[data-plate]')!;
 
   const tray = dialog.querySelector<HTMLElement>('[data-tray]')!;
@@ -42,8 +40,10 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   const status = dialog.querySelector<HTMLElement>('[data-status]')!;
   const undoButton = dialog.querySelector<HTMLButtonElement>('[data-undo]')!;
   const eraseButton = dialog.querySelector<HTMLButtonElement>('[data-erase]')!;
-  const saveButton = dialog.querySelector<HTMLButtonElement>('[data-save]')!;
-  const saveLabel = dialog.querySelector<HTMLElement>('[data-save-label]')!;
+  const previewButton = dialog.querySelector<HTMLButtonElement>('[data-preview]')!;
+  const previewLabel = dialog.querySelector<HTMLElement>('[data-preview-label]')!;
+  const exportImage = preview.querySelector<HTMLImageElement>('[data-export-image]')!;
+  const exportDownload = preview.querySelector<HTMLAnchorElement>('[data-export-download]')!;
   const topButton = dialog.querySelector<HTMLButtonElement>('[data-top]')!;
   const cameraHint = dialog.querySelector<HTMLElement>('[data-camera-hint]')!;
   const mascot = new Image();
@@ -58,7 +58,9 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   let selected: TrayPiece | undefined;
   let dragged: TrayPiece | undefined;
   let erasing = false;
-  let saving = false;
+  let preparingPreview = false;
+  let previewUrl: string | null = null;
+  let builderSession = 0;
   let hoverCell: number | null = null;
   let keyboardCell = Math.floor(PLATE_SIZE / 2) * (PLATE_SIZE + 1);
   let frame = 0;
@@ -115,8 +117,8 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     undoButton.disabled = !history.length;
     eraseButton.disabled = empty;
     eraseButton.setAttribute('aria-pressed', String(erasing));
-    saveButton.disabled = saving || empty;
-    saveLabel.textContent = saving ? 'Saving…' : 'Save PNG';
+    previewButton.disabled = preparingPreview || empty;
+    previewLabel.textContent = preparingPreview ? 'Preparing…' : 'Preview PNG';
     selected?.button.setAttribute('aria-pressed', String(!erasing));
   }
 
@@ -234,6 +236,8 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   });
   dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
+    builderSession++;
+    if (preview.open) preview.close();
     hoverCell = null;
     snap = null;
     buildChanged = true;
@@ -262,20 +266,47 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     view?.reset(reducedMotion.matches);
     status.textContent = 'Camera reset.';
   });
-  saveButton.addEventListener('click', async () => {
-    if (!view) return;
-    saving = true;
+  function releasePreview(): void {
+    if (!previewUrl) return;
+    const url = previewUrl;
+    previewUrl = null;
+    exportImage.removeAttribute('src');
+    exportDownload.removeAttribute('href');
+    // The visitor may close the viewer immediately after requesting a download.
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  for (const button of preview.querySelectorAll('[data-preview-close]')) {
+    button.addEventListener('click', () => preview.close());
+  }
+  preview.addEventListener('close', () => {
+    if (preview.open) return;
+    releasePreview();
+    if (dialog.open) previewButton.focus({ preventScroll: true });
+  });
+
+  previewButton.addEventListener('click', async () => {
+    if (!view || preparingPreview) return;
+    const session = builderSession;
+    preparingPreview = true;
     updateTools();
     try {
       await Promise.allSettled([...new Set(plate.flat().map((piece) => piece.image))].map((image) => image.decode()));
       await mascot.decode();
+      if (!dialog.open || session !== builderSession) return;
       view.setBuild(plate);
-      await saveBuild(view.snapshot(plate, mascot));
-      status.textContent = 'PNG ready.';
+      const blob = await encodePng(view.snapshot(plate, mascot));
+      if (!dialog.open || session !== builderSession) return;
+      releasePreview();
+      previewUrl = URL.createObjectURL(blob);
+      exportImage.src = previewUrl;
+      exportDownload.href = previewUrl;
+      preview.showModal();
     } catch {
-      status.textContent = 'Couldn’t save the PNG. Try again.';
+      releasePreview();
+      if (dialog.open && session === builderSession) status.textContent = 'Couldn’t create the PNG preview. Try again.';
     } finally {
-      saving = false;
+      preparingPreview = false;
       updateTools();
     }
   });
