@@ -45,10 +45,8 @@ interface Launch {
 interface Chip {
   item: StackItem;
   el: HTMLDivElement;
-  face: HTMLDivElement;
   body: Matter.Body;
   station: StationDef;
-  batch: { impactShown: boolean };
   floatUntil: number;
   phase: number; // desyncs the drift wobble
   target: Matter.Vector;
@@ -57,55 +55,16 @@ interface Chip {
   bounce: { at: number; offset: number } | null;
 }
 
-function makeChipEl(item: StackItem) {
+function makeChipEl(item: StackItem): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'chip';
   el.title = item.name;
-  const face = document.createElement('div');
-  face.className = 'chip-face';
   const img = document.createElement('img');
   img.src = item.icon;
   img.alt = item.name;
   img.draggable = false;
-  face.appendChild(img);
-  el.appendChild(face);
-  return { el, face };
-}
-
-function squashOnImpact(face: HTMLElement, strength: number): void {
-  for (const animation of face.getAnimations()) animation.cancel();
-  face.animate([
-    { transform: 'scale(1)' },
-    { transform: `scale(${1 + strength * 0.16}, ${1 - strength * 0.24})`, offset: 0.14 },
-    { transform: `scale(${1 - strength * 0.04}, ${1 + strength * 0.075})`, offset: 0.5 },
-    { transform: 'scale(1)' },
-  ], { duration: 250, easing: 'cubic-bezier(0.22, 0.65, 0.32, 1)' });
-}
-
-function showFloorRipple(root: HTMLElement, x: number, color: string, wide = false): void {
-  const ripple = document.createElement('div');
-  ripple.className = wide ? 'floor-ripple floor-ripple-wide' : 'floor-ripple';
-  ripple.style.left = `${x}px`;
-  ripple.style.setProperty('--ripple-color', color);
-  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
-  root.appendChild(ripple);
-}
-
-function showImpactSparks(root: HTMLElement, x: number, y: number, color: string): void {
-  for (const direction of [-1, 1]) {
-    const spark = document.createElement('span');
-    spark.className = 'impact-spark';
-    spark.style.left = `${x}px`;
-    spark.style.top = `${y}px`;
-    spark.style.backgroundColor = color;
-    root.appendChild(spark);
-    const flight = spark.animate([
-      { opacity: 0.95, transform: `translate(-50%, -50%) rotate(${direction * 32}deg) scale(0.7)` },
-      { opacity: 1, transform: `translate(${direction * 11}px, -12px) rotate(${direction * 35}deg)`, offset: 0.33 },
-      { opacity: 0, transform: `translate(${direction * 26}px, -22px) rotate(${direction * 57}deg) scale(0.25)` },
-    ], { duration: 320, easing: 'cubic-bezier(0.16, 0.72, 0.4, 1)' });
-    flight.onfinish = () => spark.remove();
-  }
+  el.appendChild(img);
+  return el;
 }
 
 function folderMouth(station: StationDef, room: DOMRect, folder: DOMRect): Matter.Vector {
@@ -257,8 +216,8 @@ function initStatic(root: HTMLElement, stations: StationDef[]): void {
     const panel = document.createElement('div');
     panel.className = 'chip-panel';
     for (const item of st.items) {
-      const { el } = makeChipEl(item);
-      panel.appendChild(el);
+      const chip = makeChipEl(item);
+      panel.appendChild(chip);
     }
     panel.hidden = true;
     st.el.parentElement!.appendChild(panel);
@@ -321,18 +280,17 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
     if (dragged || performance.now() < (cooldownUntil.get(st) ?? 0)) return;
     const pending = home.get(st)!;
     if (!pending.length) return;
-    const items = pending.splice(0);
-    const batch = { impactShown: false };
+    const batch = pending.splice(0);
     const { origin, slot } = floatingLayout(root, st);
 
-    items.forEach((item, i) => {
+    batch.forEach((item, i) => {
       window.setTimeout(() => {
         const index = st.items.indexOf(item);
         const target = slot(index);
         const distance = Math.hypot(target.x - origin.x, target.y - origin.y);
         const duration = Math.min(820, 500 + distance * 0.34);
         const startedAt = engine.timing.timestamp;
-        const { el, face } = makeChipEl(item);
+        const el = makeChipEl(item);
         el.classList.add('emerging');
         el.style.opacity = '0';
         const body = Matter.Bodies.rectangle(origin.x, origin.y, CHIP, CHIP, {
@@ -347,10 +305,8 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
         chips.set(body, {
           item,
           el,
-          face,
           body,
           station: st,
-          batch,
           floatUntil: startedAt + duration + FLOAT_MS,
           phase: index * 0.7,
           target,
@@ -383,43 +339,9 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
     : new Set<Matter.Body>();
 
   Matter.Events.on(engine, 'collisionStart', () => {
-    const grounded = groundedBodies();
-    const now = engine.timing.timestamp;
-    for (const body of grounded) {
+    for (const body of groundedBodies()) {
       const chip = chips.get(body);
-      if (!chip) continue;
-      const firstLanding = !chip.hasLanded;
-      chip.hasLanded = true;
-      const speed = body.velocity.y;
-      if (chip === dragged || now < chip.floatUntil || (!firstLanding && speed < 5)) continue;
-
-      const strength = Math.min(1, Math.max(0.3, speed / 12));
-      squashOnImpact(chip.face, strength);
-
-      if (!chip.batch.impactShown) {
-        chip.batch.impactShown = true;
-        const color = chip.station.el.style.getPropertyValue('--folder-color') || '#86c2ff';
-        const contactY = body.vertices.reduce((bottom, vertex) => Math.max(bottom, vertex.y), body.position.y);
-        showFloorRipple(root, body.position.x, color);
-        showImpactSparks(root, body.position.x, Math.min(root.clientHeight - 4, contactY), color);
-      }
-
-      if (strength < 0.76) continue;
-      for (const neighborBody of grounded) {
-        const neighbor = chips.get(neighborBody);
-        if (!neighbor?.hasLanded || neighbor === chip || neighbor === dragged || now < neighbor.floatUntil) continue;
-        const dx = neighborBody.position.x - body.position.x;
-        const dy = neighborBody.position.y - body.position.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance > CHIP * 1.55 || neighbor.face.getAnimations().length) continue;
-        const tilt = (dx < 0 ? -1 : 1) * strength * (8 - 4 * distance / CHIP);
-        neighbor.face.animate([
-          { transform: 'rotate(0deg)' },
-          { transform: `rotate(${tilt}deg)`, offset: 0.25 },
-          { transform: `rotate(${-tilt * 0.4}deg)`, offset: 0.62 },
-          { transform: 'rotate(0deg)' },
-        ], { duration: 270, easing: 'ease-out' });
-      }
+      if (chip) chip.hasLanded = true;
     }
   });
 
@@ -434,7 +356,12 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
       chip.bounce = { offset, at: now + 35 + Math.min(850, Math.abs(offset) * 0.6) };
       bounced = true;
     }
-    if (bounced) showFloorRipple(root, x, '#86c2ff', true);
+    if (!bounced) return;
+    const ripple = document.createElement('div');
+    ripple.className = 'floor-ripple';
+    ripple.style.left = `${x}px`;
+    ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+    root.appendChild(ripple);
   });
 
   Matter.Events.on(engine, 'beforeUpdate', () => {

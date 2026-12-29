@@ -242,29 +242,21 @@ import Base from '../layouts/Base.astro';
     width: 62px;
     height: 62px;
     border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: grab;
     pointer-events: auto;
     will-change: transform;
     /* dragging a chip must not scroll/bounce the page on touch */
     touch-action: none;
   }
-  .physics-root :global(.chip-face) {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    border-radius: inherit;
-    background: #fff;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-    transform-origin: center bottom;
-    pointer-events: none;
-  }
   .physics-root :global(.chip.dragging) {
     cursor: grabbing;
-    z-index: 1;
-  }
-  .physics-root :global(.chip.dragging .chip-face) {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
+    z-index: 1;
   }
   .physics-root :global(.chip.emerging) {
     pointer-events: none;
@@ -289,34 +281,18 @@ import Base from '../layouts/Base.astro';
 
   .physics-root :global(.floor-ripple) {
     position: absolute;
-    bottom: 1px;
+    bottom: 3px;
     z-index: 1;
-    width: clamp(140px, 24vw, 340px);
-    height: 36px;
-    border: 1.5px solid var(--ripple-color);
-    border-radius: 50%;
-    box-shadow: 0 0 9px color-mix(in srgb, var(--ripple-color) 55%, transparent);
-    pointer-events: none;
-    animation: floor-ripple 480ms cubic-bezier(0.16, 0.68, 0.32, 1) both;
-  }
-  .physics-root :global(.floor-ripple-wide) {
-    width: min(105vw, 1400px);
-    height: 56px;
-    border-width: 2px;
-    animation-duration: 820ms;
-  }
-  .physics-root :global(.impact-spark) {
-    position: absolute;
-    z-index: 1;
-    width: 3px;
-    height: 9px;
+    width: min(70vw, 760px);
+    height: 3px;
     border-radius: 999px;
-    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #86c2ff, transparent);
+    animation: floor-ripple 650ms ease-out both;
   }
 
   @keyframes floor-ripple {
-    from { opacity: 0.95; transform: translate(-50%, 46%) scale(0.06, 0.22); }
-    to { opacity: 0; transform: translate(-50%, 46%) scale(1); }
+    from { opacity: 0.9; transform: translateX(-50%) scaleX(0.04); }
+    to { opacity: 0; transform: translateX(-50%) scaleX(1); }
   }
 
   .secret-folder {
