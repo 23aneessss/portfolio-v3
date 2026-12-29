@@ -211,7 +211,7 @@ function guideLaunch(chip: Chip, launch: Launch, now: number): void {
 }
 
 /** Static-list fallback when the visitor prefers reduced motion. */
-function initStatic(root: HTMLElement, stations: StationDef[]): void {
+function initStatic(stations: StationDef[], onPieceAvailable: (item: StackItem) => void): void {
   for (const st of stations) {
     const panel = document.createElement('div');
     panel.className = 'chip-panel';
@@ -224,13 +224,14 @@ function initStatic(root: HTMLElement, stations: StationDef[]): void {
     st.el.addEventListener('click', (e) => {
       e.preventDefault();
       panel.hidden = !panel.hidden;
+      if (!panel.hidden) st.items.forEach(onPieceAvailable);
     });
   }
 }
 
-export function initStackPhysics(root: HTMLElement, stations: StationDef[]): void {
+export function initStackPhysics(root: HTMLElement, stations: StationDef[], onPieceAvailable: (item: StackItem) => void): void {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    initStatic(root, stations);
+    initStatic(stations, onPieceAvailable);
     return;
   }
 
@@ -341,7 +342,9 @@ export function initStackPhysics(root: HTMLElement, stations: StationDef[]): voi
   Matter.Events.on(engine, 'collisionStart', () => {
     for (const body of groundedBodies()) {
       const chip = chips.get(body);
-      if (chip) chip.hasLanded = true;
+      if (!chip || chip.hasLanded) continue;
+      chip.hasLanded = true;
+      onPieceAvailable(chip.item);
     }
   });
 

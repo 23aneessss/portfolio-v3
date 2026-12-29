@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import StackBuilder from '../components/StackBuilder.astro';
 ---
 
 <Base title="Tech Stack — Aness Bouziani" description="Languages, frameworks and tools Aness Bouziani works with.">
@@ -13,21 +14,23 @@ import Base from '../layouts/Base.astro';
 
   <main class="room">
     <div class="stations">
-      <div class="station" data-station="languages">
-        <canvas></canvas>
+      <button class="station" type="button" data-station="languages">
+        <canvas aria-hidden="true"></canvas>
         <span class="label">Languages</span>
-      </div>
-      <div class="station" data-station="frameworks">
-        <canvas></canvas>
+      </button>
+      <button class="station" type="button" data-station="frameworks">
+        <canvas aria-hidden="true"></canvas>
         <span class="label">Frameworks</span>
-      </div>
-      <div class="station" data-station="tools">
-        <canvas></canvas>
+      </button>
+      <button class="station" type="button" data-station="tools">
+        <canvas aria-hidden="true"></canvas>
         <span class="label">Tools</span>
-      </div>
+      </button>
     </div>
     <div class="physics-root" id="physics-root"></div>
   </main>
+
+  <StackBuilder />
 
   <a class="secret-folder" id="secret-folder" href="/work/focusnotch" hidden>
     <canvas aria-hidden="true"></canvas>
@@ -37,6 +40,7 @@ import Base from '../layouts/Base.astro';
 
 <script>
   import { mountObject } from '../scripts/object-viewer';
+  import { initStackBuilder } from '../scripts/stack-builder';
   import { initStackPhysics, type StackItem } from '../scripts/stack-physics';
 
   // icons are self-hosted (downloaded from devicon/simpleicons) — no CDN dependency
@@ -106,10 +110,12 @@ import Base from '../layouts/Base.astro';
   const stations = [...document.querySelectorAll<HTMLElement>('.station')].map((el) => {
     const kind = el.dataset.station!;
     const canvas = el.querySelector('canvas')!;
-    el.style.setProperty('--folder-color', `#${COLORS[kind].toString(16)}`);
-    mountObject(canvas, 'folder', el, { recolor: COLORS[kind], fit: 0.84 });
+    const color = COLORS[kind];
+    const label = el.querySelector('.label')!.textContent!;
+    el.style.setProperty('--folder-color', `#${color.toString(16)}`);
+    mountObject(canvas, 'folder', el, { recolor: color, fit: 0.84 });
     el.addEventListener('stack:tidy', () => hop(canvas, 16));
-    return { el, items: STACK[kind] };
+    return { el, items: STACK[kind], label, color };
   });
 
   const secret = document.getElementById('secret-folder')!;
@@ -135,7 +141,12 @@ import Base from '../layouts/Base.astro';
   secret.addEventListener('pointerleave', hideExpiredSecret);
   secret.addEventListener('blur', hideExpiredSecret);
 
-  initStackPhysics(root, stations);
+  const onPieceAvailable = initStackBuilder(
+    document.querySelector<HTMLButtonElement>('#stack-build-launcher')!,
+    document.querySelector<HTMLDialogElement>('#stack-builder')!,
+    stations,
+  );
+  initStackPhysics(root, stations, onPieceAvailable);
 </script>
 
 <style>
@@ -199,6 +210,7 @@ import Base from '../layouts/Base.astro';
     gap: clamp(14px, 3vh, 30px);
   }
   .station {
+    appearance: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -206,6 +218,11 @@ import Base from '../layouts/Base.astro';
     cursor: pointer;
     position: relative;
     z-index: 2;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
   }
   .station canvas {
     width: clamp(130px, 20vh, 190px);
@@ -271,14 +288,6 @@ import Base from '../layouts/Base.astro';
     height: 38px;
     pointer-events: none;
   }
-  .physics-root :global(.chip-panel) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: center;
-    max-width: 260px;
-  }
-
   .physics-root :global(.floor-ripple) {
     position: absolute;
     bottom: 3px;
@@ -356,5 +365,25 @@ import Base from '../layouts/Base.astro';
       width: 132px;
       height: 132px;
     }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stations {
+      position: static;
+      transform: none;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin: 20px auto;
+    }
+    .stations :global(.chip-panel:not([hidden])) {
+      display: flex;
+      flex-wrap: wrap;
+      flex-basis: 100%;
+      gap: 12px;
+      justify-content: center;
+      padding: 8px 16px;
+    }
+    .stations :global(.chip-panel img) { width: 36px; height: 36px; object-fit: contain; }
   }
 </style>
