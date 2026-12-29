@@ -46,7 +46,6 @@ export function initStackBuilder(
   const exportDownload = preview.querySelector<HTMLAnchorElement>('[data-export-download]')!;
   const topButton = dialog.querySelector<HTMLButtonElement>('[data-top]')!;
   const cameraHint = dialog.querySelector<HTMLElement>('[data-camera-hint]')!;
-  const mascot = new Image();
   const plate: BuildPiece[][] = Array.from({ length: PLATE_SIZE ** 2 }, () => []);
   const history: Edit[] = [];
   const trayPieces = new Map<StackItem, TrayPiece>();
@@ -222,7 +221,6 @@ export function initStackBuilder(
 
   launcher.addEventListener('click', () => {
     dialog.showModal();
-    if (!mascot.getAttribute('src')) mascot.src = '/avatar-smile.webp';
     if (!view) {
       try {
         view = createPlateView(canvas, queueDraw);
@@ -292,10 +290,9 @@ export function initStackBuilder(
     updateTools();
     try {
       await Promise.allSettled([...new Set(plate.flat().map((piece) => piece.image))].map((image) => image.decode()));
-      await mascot.decode();
       if (!dialog.open || session !== builderSession) return;
       view.setBuild(plate);
-      const blob = await encodePng(view.snapshot(plate, mascot));
+      const blob = await encodePng(view.snapshot(plate));
       if (!dialog.open || session !== builderSession) return;
       releasePreview();
       previewUrl = URL.createObjectURL(blob);

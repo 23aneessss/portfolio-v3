@@ -4,15 +4,17 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 export const PLATE_SIZE = 12;
 export const MAX_STACK = 8;
+export const EXPORT_WIDTH = 1600;
+export const EXPORT_HEIGHT = 900;
 
 const CELL_COUNT = PLATE_SIZE ** 2;
 const MAX_CUBES = CELL_COUNT * MAX_STACK;
 const BLOCK_HEIGHT = 0.82;
 const CENTER = (PLATE_SIZE - 1) / 2;
 const PLATE_EDGE = (PLATE_SIZE + 0.1) / 2;
+const FLOOR_Y = -0.29;
 const HOME = { radius: PLATE_SIZE * 2.25, polar: Math.PI * 0.31, azimuth: Math.PI / 4 };
 const HOME_TARGET = new THREE.Vector3(0, 0.45, 0);
-const EXPORT_SIZE = 1600;
 const white = new THREE.Color(0xffffff);
 
 export interface BuildPiece {
@@ -40,9 +42,9 @@ function row(cell: number): number {
   return Math.floor(cell / PLATE_SIZE) - CENTER;
 }
 
-function exportCameraFor(camera: THREE.PerspectiveCamera, target: THREE.Vector3, plate: Plate) {
+function buildCorners(plate: Plate): THREE.Vector3[] {
   const edges = [-PLATE_EDGE, PLATE_EDGE];
-  const corners = edges.flatMap((x) => edges.map((z) => new THREE.Vector3(x, -0.29, z)));
+  const corners = edges.flatMap((x) => edges.map((z) => new THREE.Vector3(x, FLOOR_Y, z)));
   plate.forEach((stack, cell) => {
     if (!stack.length) return;
     const top = stack.length * BLOCK_HEIGHT + 0.04;
@@ -51,42 +53,34 @@ function exportCameraFor(camera: THREE.PerspectiveCamera, target: THREE.Vector3,
     }
   });
 
-  const center = new THREE.Box3().setFromPoints(corners).getCenter(new THREE.Vector3());
-  const direction = camera.position.clone().sub(target).normalize();
+  return corners;
+}
+
+function exportCameraFor(camera: THREE.PerspectiveCamera, corners: THREE.Vector3[]) {
   const exportCamera = camera.clone();
-  exportCamera.position.copy(center).add(direction);
-  exportCamera.lookAt(center);
-  const inverse = exportCamera.quaternion.clone().invert();
-  const slope = Math.tan(THREE.MathUtils.degToRad(exportCamera.fov) / 2);
-  // Keep the model in the left part of the square, with room for the signature.
-  const distance = Math.max(...corners.map((point) => {
-    const p = point.sub(center).applyQuaternion(inverse);
-    return p.z + Math.max(Math.abs(p.x) / (slope * 0.68), Math.abs(p.y) / (slope * 0.77));
+  const inverse = camera.quaternion.clone().invert();
+  const inView = corners.map((point) => point.clone().applyQuaternion(inverse));
+  const center = new THREE.Box3().setFromPoints(inView).getCenter(new THREE.Vector3());
+  const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const aspect = EXPORT_WIDTH / EXPORT_HEIGHT;
+  const distance = Math.max(...inView.map((point) => {
+    const p = point.sub(center);
+    return p.z + Math.max(Math.abs(p.x) / (slope * aspect * 0.88), Math.abs(p.y) / (slope * 0.79));
   }));
-  exportCamera.position.copy(center).addScaledVector(direction, distance * 1.05);
-  exportCamera.setViewOffset(EXPORT_SIZE, EXPORT_SIZE, 160, 0, EXPORT_SIZE, EXPORT_SIZE);
+  center.z += distance * 1.03;
+  exportCamera.position.copy(center.applyQuaternion(camera.quaternion));
+  exportCamera.aspect = aspect;
+  exportCamera.updateProjectionMatrix();
+  exportCamera.updateMatrixWorld();
   return exportCamera;
 }
 
-function drawExportSignature(context: CanvasRenderingContext2D, mascot: HTMLImageElement): void {
-  const x = 1375;
-  const baseline = 1356;
-  const height = 590;
-  const width = mascot.naturalWidth * height / mascot.naturalHeight;
-  context.save();
-  context.translate(x, baseline);
-  context.scale(1, 0.23);
-  const shadow = context.createRadialGradient(0, 0, 4, 0, 0, 100);
-  shadow.addColorStop(0, 'rgba(43, 65, 90, 0.24)');
-  shadow.addColorStop(1, 'rgba(43, 65, 90, 0)');
-  context.fillStyle = shadow;
-  context.fillRect(-100, -100, 200, 200);
-  context.restore();
-  context.drawImage(mascot, x - width * 0.54, baseline - height, width, height);
-  context.font = '600 26px system-ui, sans-serif';
-  context.textAlign = 'center';
-  context.fillStyle = '#334760';
-  context.fillText('Aness Bouziani', x, baseline + 53);
+function drawExportCredit(context: CanvasRenderingContext2D): void {
+  context.font = '500 21px system-ui, sans-serif';
+  context.textAlign = 'right';
+  context.textBaseline = 'bottom';
+  context.fillStyle = '#475b71';
+  context.fillText('Built in Aness Bouziani’s portfolio', EXPORT_WIDTH - 40, EXPORT_HEIGHT - 30);
 }
 
 export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => void) {
@@ -138,7 +132,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     new THREE.MeshStandardMaterial({ color: 0xdce7f5, roughness: 0.95 }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.29;
+  floor.position.y = FLOOR_Y;
   floor.receiveShadow = true;
   scene.add(floor);
 
@@ -375,20 +369,21 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     camera.updateProjectionMatrix();
   }
 
-  function snapshot(plate: Plate, mascot: HTMLImageElement): HTMLCanvasElement {
+  function snapshot(plate: Plate): HTMLCanvasElement {
     const output = document.createElement('canvas');
-    output.width = output.height = EXPORT_SIZE;
+    output.width = EXPORT_WIDTH;
+    output.height = EXPORT_HEIGHT;
     const context = output.getContext('2d')!;
-    const exportCamera = exportCameraFor(camera, controls.target, plate);
+    const exportCamera = exportCameraFor(camera, buildCorners(plate));
     const pixelRatio = renderer.getPixelRatio();
     const showGuide = guide.visible;
     guide.visible = false;
     try {
       renderer.setPixelRatio(1);
-      renderer.setSize(EXPORT_SIZE, EXPORT_SIZE, false);
+      renderer.setSize(EXPORT_WIDTH, EXPORT_HEIGHT, false);
       renderer.render(scene, exportCamera);
       context.drawImage(canvas, 0, 0);
-      drawExportSignature(context, mascot);
+      drawExportCredit(context);
     } finally {
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(viewportWidth, viewportHeight, false);

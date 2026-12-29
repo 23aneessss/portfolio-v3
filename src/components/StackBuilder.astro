@@ -1,5 +1,5 @@
 ---
-import { MAX_STACK } from '../scripts/stack-plate';
+import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/stack-plate';
 ---
 
 <button class="build-launcher" id="stack-build-launcher" type="button" aria-haspopup="dialog" aria-controls="stack-builder" hidden>
@@ -12,7 +12,7 @@ import { MAX_STACK } from '../scripts/stack-plate';
     <header class="builder-header">
       <div>
         <h2 id="builder-title">Build plate</h2>
-        <p>Choose a piece and place it on the grid. Stack up to {MAX_STACK} cubes high.</p>
+        <p>Place pieces on the {PLATE_SIZE} × {PLATE_SIZE} grid. Stack up to {MAX_STACK} cubes high.</p>
       </div>
       <button class="builder-close" type="button" data-close aria-label="Close build plate">×</button>
     </header>
@@ -24,8 +24,8 @@ import { MAX_STACK } from '../scripts/stack-plate';
     </aside>
 
     <div class="builder-workspace">
-      <div class="builder-stage">
-        <canvas data-plate width="720" height="470" tabindex="0" aria-label="3D build plate" aria-describedby="builder-keys"></canvas>
+      <div class="builder-viewport-bar">
+        <p class="builder-camera-hint" data-camera-hint>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
         <div class="builder-view" role="group" aria-label="Camera controls">
           <button class="builder-camera-button" type="button" data-rotate aria-label="Rotate the camera 90 degrees">
             <span aria-hidden="true">↻</span> Rotate
@@ -37,18 +37,20 @@ import { MAX_STACK } from '../scripts/stack-plate';
             <span aria-hidden="true">⌂</span> Reset
           </button>
         </div>
+      </div>
+      <div class="builder-stage">
+        <canvas data-plate width="720" height="470" tabindex="0" aria-label="3D build plate" aria-describedby="builder-keys"></canvas>
         <p class="builder-keys" id="builder-keys">Use arrow keys to select a square, Enter to place, and Delete to remove the top cube. Use Shift and the arrow keys to orbit, and plus or minus to zoom.</p>
       </div>
-      <p class="builder-camera-hint" data-camera-hint>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
       <footer class="builder-footer">
         <div class="builder-tools" aria-label="Build tools" role="group">
-          <button type="button" data-erase aria-pressed="false" disabled>Erase</button>
           <button type="button" data-undo disabled>Undo</button>
+          <button type="button" data-erase aria-pressed="false" disabled>Erase</button>
         </div>
+        <output class="builder-status" data-status aria-live="polite"></output>
         <button class="builder-save" type="button" data-preview aria-haspopup="dialog" aria-controls="stack-export-preview" disabled>
           <span data-preview-label>Preview PNG</span>
         </button>
-        <output class="builder-status" data-status aria-live="polite"></output>
       </footer>
     </div>
   </div>
@@ -57,13 +59,13 @@ import { MAX_STACK } from '../scripts/stack-plate';
 <dialog class="builder builder-preview" id="stack-export-preview" aria-labelledby="stack-export-title">
   <header class="builder-header">
     <div>
-      <h2 id="stack-export-title">PNG preview</h2>
-      <p>1600 × 1600 pixels</p>
+      <h2 id="stack-export-title">Export preview</h2>
+      <p>PNG · {EXPORT_WIDTH} × {EXPORT_HEIGHT}</p>
     </div>
-    <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview">×</button>
+    <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview" autofocus>×</button>
   </header>
   <div class="builder-preview-image">
-    <img data-export-image width="1600" height="1600" alt="Your build beside Aness’s smiling mascot" />
+    <img data-export-image width={EXPORT_WIDTH} height={EXPORT_HEIGHT} alt="Your build with a credit to Aness Bouziani’s portfolio" />
   </div>
   <footer class="builder-preview-footer">
     <button class="builder-preview-back" type="button" data-preview-close>Back to build</button>
@@ -108,25 +110,29 @@ import { MAX_STACK } from '../scripts/stack-plate';
   }
 
   .builder {
-    width: min(100% - 32px, 1080px);
+    --builder-surface: oklch(0.993 0.004 244);
+    --builder-panel: oklch(0.974 0.008 244);
+    --builder-line: oklch(0.9 0.018 244);
+    --builder-ink: oklch(0.28 0.045 254);
+    --builder-muted: oklch(0.47 0.046 254);
+    width: min(100% - 32px, 1152px);
     max-width: none;
     max-height: calc(100dvh - 30px);
     margin: auto;
     padding: 0;
-    border: 1px solid #cbd8e7;
-    border-radius: 24px;
-    background: #fff;
-    color: #182a41;
-    box-shadow: 0 28px 90px -26px #0c1b3678, 0 4px 20px #23395321;
+    border: 1px solid var(--builder-line);
+    border-radius: 20px;
+    background: var(--builder-surface);
+    color: var(--builder-ink);
+    box-shadow: 0 22px 74px -28px #0d203d80, 0 2px 8px #2137541c;
   }
   .builder[open] { animation: builder-open 250ms cubic-bezier(0.2, 0.75, 0.3, 1) both; }
   .builder::backdrop {
-    background: #192d474d;
-    backdrop-filter: blur(6px);
+    background: #26374957;
   }
   .builder-layout {
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: 216px minmax(0, 1fr);
     grid-template-areas: 'header header' 'supply workspace';
   }
   .builder-header {
@@ -135,19 +141,18 @@ import { MAX_STACK } from '../scripts/stack-plate';
     align-items: center;
     justify-content: space-between;
     gap: 18px;
-    padding: 20px 24px;
-    border-bottom: 1px solid #dde7f0;
-    background: linear-gradient(100deg, #fff, #f0f6ff);
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--builder-line);
   }
   .builder-header h2 {
     margin: 0;
-    font-size: clamp(1.55rem, 3vw, 2rem);
-    line-height: 1.05;
-    letter-spacing: -0.045em;
+    font-size: 1.5rem;
+    line-height: 1.12;
+    letter-spacing: -0.035em;
   }
   .builder-header p {
     margin: 7px 0 0;
-    color: #4e6279;
+    color: var(--builder-muted);
     font-size: 14px;
     line-height: 1.35;
   }
@@ -155,13 +160,13 @@ import { MAX_STACK } from '../scripts/stack-plate';
     appearance: none;
     display: grid;
     place-items: center;
-    flex: 0 0 40px;
-    height: 40px;
+    flex: 0 0 42px;
+    height: 42px;
     padding: 0;
-    border: 1px solid #d6e1ed;
-    border-radius: 50%;
-    background: #fff;
-    color: #23374f;
+    border: 1px solid var(--builder-line);
+    border-radius: 10px;
+    background: var(--builder-panel);
+    color: var(--builder-ink);
     font-family: inherit;
     font-size: 23px;
     line-height: 1;
@@ -172,8 +177,8 @@ import { MAX_STACK } from '../scripts/stack-plate';
   .builder-supply {
     grid-area: supply;
     padding: 20px 16px;
-    border-right: 1px solid #e3ebf2;
-    background: #f8fafd;
+    border-right: 1px solid var(--builder-line);
+    background: var(--builder-panel);
   }
   .builder-supply > h2 {
     margin: 0 0 14px;
@@ -231,34 +236,39 @@ import { MAX_STACK } from '../scripts/stack-plate';
   }
 
   .builder-workspace { grid-area: workspace; min-width: 0; }
+  .builder-viewport-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--builder-line);
+    background: var(--builder-surface);
+  }
   .builder-stage {
     position: relative;
     display: grid;
     place-items: center;
-    background: radial-gradient(ellipse at 50% 39%, #f9fcff 4%, transparent 69%), #eaf1f8;
+    background: #eaf1f8;
   }
   .builder-stage canvas {
     display: block;
-    width: min(100%, 720px);
-    height: auto;
-    aspect-ratio: 720 / 470;
+    width: 100%;
+    height: clamp(230px, 54dvh, 552px);
     cursor: grab;
     touch-action: none;
   }
   .builder-stage canvas:active { cursor: grabbing; }
   .builder-stage canvas:focus-visible { outline-offset: -3px; }
   .builder-view {
-    position: absolute;
-    z-index: 1;
-    top: 14px;
-    right: 16px;
     display: flex;
+    margin-inline-start: auto;
     gap: 3px;
-    padding: 4px;
-    border: 1px solid #334e6c;
-    border-radius: 14px;
-    background: #20344c;
-    box-shadow: 0 6px 16px #233b5a30;
+    padding: 3px;
+    border: 1px solid var(--builder-line);
+    border-radius: 11px;
+    background: var(--builder-panel);
   }
   .builder-camera-button {
     appearance: none;
@@ -266,40 +276,37 @@ import { MAX_STACK } from '../scripts/stack-plate';
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 35px;
-    padding: 0 10px;
+    min-height: 32px;
+    padding: 0 9px;
     border: 1px solid transparent;
-    border-radius: 9px;
+    border-radius: 7px;
     background: transparent;
-    color: #f4f8fe;
+    color: var(--builder-ink);
     font: 650 12px/1.2 system-ui, sans-serif;
     white-space: nowrap;
     cursor: pointer;
   }
   .builder-camera-button span {
-    color: #b2d7ff;
+    color: #4a6c91;
     font-size: 17px;
     font-weight: 500;
     line-height: 1;
   }
-  .builder-camera-button:hover { background: #314d6e; }
+  .builder-camera-button:hover { background: #e8eff8; }
   .builder-camera-button[aria-pressed='true'] {
-    border-color: #85b9eb;
-    background: #dbeeff;
+    border-color: #abc9e6;
+    background: #e4f1fc;
     color: #203a57;
   }
   .builder-camera-button[aria-pressed='true'] span { color: #3a6697; }
   .builder-camera-button:active { transform: translateY(1px); }
   .builder-camera-button:focus-visible {
-    outline: 2px solid #a9dcff;
+    outline: 2px solid #5489bb;
     outline-offset: -2px;
   }
   .builder-camera-hint {
     margin: 0;
-    padding: 8px 12px;
-    background: #f1f5fa;
-    color: #425971;
-    text-align: center;
+    color: var(--builder-muted);
     font-size: 12px;
     line-height: 1.4;
   }
@@ -313,11 +320,11 @@ import { MAX_STACK } from '../scripts/stack-plate';
   }
   .builder-footer {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px 12px;
     padding: 12px 16px;
-    border-top: 1px solid #dce6f0;
+    border-top: 1px solid var(--builder-line);
   }
   .builder-tools { display: flex; gap: 6px; }
   .builder-tools button,
@@ -357,26 +364,35 @@ import { MAX_STACK } from '../scripts/stack-plate';
   .builder-tools button:disabled,
   .builder-save:disabled { opacity: 0.48; cursor: default; }
   .builder-status {
-    grid-column: 1 / -1;
     min-height: 17px;
-    color: #4e6279;
+    color: var(--builder-muted);
+    text-align: center;
     font-size: 12px;
   }
   .builder-preview {
-    width: min(100% - 32px, 720px);
+    width: min(100% - 32px, 1000px);
+    height: min(100dvh - 30px, (100vw - 40px) * 0.5625 + 180px, 720px);
+    overflow: hidden;
+  }
+  .builder-preview[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .builder-preview > .builder-header {
+    grid-area: auto;
   }
   .builder-preview-image {
-    display: grid;
-    place-items: center;
-    padding: 12px;
-    background: #edf3fa;
+    position: relative;
+    min-height: 0;
+    background: oklch(0.94 0.015 244);
   }
   .builder-preview-image img {
+    position: absolute;
+    inset: 8px;
     display: block;
-    width: min(100%, max(180px, 100dvh - 185px));
-    height: auto;
-    border-radius: 10px;
-    background: #e6eef7;
+    width: calc(100% - 16px);
+    height: calc(100% - 16px);
+    object-fit: contain;
   }
   .builder-preview-footer {
     display: flex;
@@ -384,7 +400,22 @@ import { MAX_STACK } from '../scripts/stack-plate';
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
-    border-top: 1px solid #dde7f0;
+    border-top: 1px solid var(--builder-line);
+  }
+
+  @supports (width: 1cqh) {
+    .builder-preview-image {
+      container-type: size;
+      display: grid;
+      place-items: center;
+    }
+    .builder-preview-image img {
+      position: static;
+      width: min(100cqw - 24px, max(0px, (100cqh - 24px) * (16 / 9)));
+      height: auto;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px #1d334622, 0 8px 22px #203b5622;
+    }
   }
 
   @keyframes build-unlock {
@@ -427,9 +458,13 @@ import { MAX_STACK } from '../scripts/stack-plate';
       grid-auto-columns: 38px;
       grid-auto-flow: column;
     }
-    .builder-footer { padding: 10px 12px; gap: 5px 8px; }
-    .builder-view { top: 8px; right: 8px; }
-    .builder-camera-button { min-height: 34px; padding: 0 7px; gap: 4px; }
+    .builder-viewport-bar { justify-content: center; padding: 8px 12px; }
+    .builder-camera-hint { width: 100%; text-align: center; }
+    .builder-view { margin-inline-start: 0; }
+    .builder-camera-button { min-height: 38px; padding: 0 8px; }
+    .builder-stage canvas { height: auto; aspect-ratio: 720 / 470; }
+    .builder-footer { grid-template-columns: 1fr auto; padding: 8px 12px; gap: 4px 8px; }
+    .builder-status { grid-column: 1 / -1; grid-row: 2; text-align: left; }
     .builder-tools button,
     .builder-save { padding: 0 8px; }
   }
