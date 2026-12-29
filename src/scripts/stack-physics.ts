@@ -3,7 +3,7 @@
  *
  * Each station is a 3D folder with a set of tech icons "living" inside it.
  * Hovering (or tapping) a folder sends its icons gliding into a floating row.
- * Each icon floats for ~10s; if it isn't dragged back into its folder in time,
+ * Each icon floats briefly; if it isn't dragged back into its folder in time,
  * gravity kicks in and it tumbles to the floor. Icons are draggable at any
  * moment — dropping one on its home folder puts it back.
  */
@@ -25,7 +25,7 @@ const CHIP = 62; // icon card square, px
 const SLOT_GAP = 12;
 const SLOT_W = CHIP + SLOT_GAP;
 const LAUNCH_INTERVAL = 58; // ms between icons leaving the folder
-const FLOAT_MS = 10_000; // how long each icon holds the line before falling
+const FLOAT_MS = 4_000; // how long each icon holds the line before falling
 const SPRING = 0.0002; // steering strength toward the line slot
 const FLOATING_GROUP = -1; // Matter group: same negative group = never collide
 const CHIP_CATEGORY = 0x0001;

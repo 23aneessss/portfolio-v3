@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export const PLATE_SIZE = 10;
+export const PLATE_SIZE = 12;
 export const MAX_STACK = 8;
 
 const CELL_COUNT = PLATE_SIZE ** 2;
@@ -106,7 +106,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(HOME_TARGET);
   controls.minDistance = 3.2;
-  controls.maxDistance = 38;
+  controls.maxDistance = HOME.radius * 1.7;
   controls.minPolarAngle = 0.025;
   controls.maxPolarAngle = Math.PI / 2 - 0.08;
   controls.rotateSpeed = 0.65;
