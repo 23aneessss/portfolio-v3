@@ -6,6 +6,8 @@ export const PLATE_SIZE = 12;
 export const MAX_STACK = 8;
 export const EXPORT_WIDTH = 1600;
 export const EXPORT_HEIGHT = 900;
+export const EXPORT_CREDIT = 'Built in Aness Bouziani’s portfolio';
+const EXPORT_ASPECT = EXPORT_WIDTH / EXPORT_HEIGHT;
 
 const CELL_COUNT = PLATE_SIZE ** 2;
 const MAX_CUBES = CELL_COUNT * MAX_STACK;
@@ -56,23 +58,18 @@ function buildCorners(plate: Plate): THREE.Vector3[] {
   return corners;
 }
 
-function exportCameraFor(camera: THREE.PerspectiveCamera, corners: THREE.Vector3[]) {
-  const exportCamera = camera.clone();
+function exportFrameFor(camera: THREE.PerspectiveCamera, corners: THREE.Vector3[]) {
   const inverse = camera.quaternion.clone().invert();
   const inView = corners.map((point) => point.clone().applyQuaternion(inverse));
   const center = new THREE.Box3().setFromPoints(inView).getCenter(new THREE.Vector3());
   const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-  const aspect = EXPORT_WIDTH / EXPORT_HEIGHT;
   const distance = Math.max(...inView.map((point) => {
     const p = point.sub(center);
-    return p.z + Math.max(Math.abs(p.x) / (slope * aspect * 0.88), Math.abs(p.y) / (slope * 0.79));
+    return p.z + Math.max(Math.abs(p.x) / (slope * EXPORT_ASPECT * 0.88), Math.abs(p.y) / (slope * 0.79));
   }));
+  const target = center.clone().applyQuaternion(camera.quaternion);
   center.z += distance * 1.03;
-  exportCamera.position.copy(center.applyQuaternion(camera.quaternion));
-  exportCamera.aspect = aspect;
-  exportCamera.updateProjectionMatrix();
-  exportCamera.updateMatrixWorld();
-  return exportCamera;
+  return { target, position: center.applyQuaternion(camera.quaternion) };
 }
 
 function drawExportCredit(context: CanvasRenderingContext2D): void {
@@ -80,7 +77,7 @@ function drawExportCredit(context: CanvasRenderingContext2D): void {
   context.textAlign = 'right';
   context.textBaseline = 'bottom';
   context.fillStyle = '#475b71';
-  context.fillText('Built in Aness Bouziani’s portfolio', EXPORT_WIDTH - 40, EXPORT_HEIGHT - 30);
+  context.fillText(EXPORT_CREDIT, EXPORT_WIDTH - 40, EXPORT_HEIGHT - 30);
 }
 
 export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => void) {
@@ -112,6 +109,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   controls.addEventListener('change', invalidate);
 
   let motion: CameraMotion | null = null;
+  let editorView: { position: THREE.Vector3; target: THREE.Vector3; aspect: number } | null = null;
   controls.addEventListener('start', () => { motion = null; });
 
   const ambient = new THREE.HemisphereLight(0xffffff, 0xb1c4df, 2.05);
@@ -365,36 +363,61 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     viewportWidth = width;
     viewportHeight = height;
     renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    camera.aspect = editorView ? EXPORT_ASPECT : width / height;
     camera.updateProjectionMatrix();
   }
 
-  function snapshot(plate: Plate): HTMLCanvasElement {
+  function fitPreview(plate: Plate): void {
+    motion = null;
+    const frame = exportFrameFor(camera, buildCorners(plate));
+    camera.position.copy(frame.position);
+    controls.target.copy(frame.target);
+    controls.update();
+    invalidate();
+  }
+
+  function beginPreview(plate: Plate): void {
+    editorView = { position: camera.position.clone(), target: controls.target.clone(), aspect: camera.aspect };
+    camera.aspect = EXPORT_ASPECT;
+    camera.updateProjectionMatrix();
+    guide.visible = false;
+    fitPreview(plate);
+  }
+
+  function endPreview(): void {
+    if (!editorView) return;
+    motion = null;
+    camera.position.copy(editorView.position);
+    controls.target.copy(editorView.target);
+    camera.aspect = editorView.aspect;
+    editorView = null;
+    camera.updateProjectionMatrix();
+    controls.update();
+    invalidate();
+  }
+
+  function snapshot(): HTMLCanvasElement {
     const output = document.createElement('canvas');
     output.width = EXPORT_WIDTH;
     output.height = EXPORT_HEIGHT;
     const context = output.getContext('2d')!;
-    const exportCamera = exportCameraFor(camera, buildCorners(plate));
     const pixelRatio = renderer.getPixelRatio();
-    const showGuide = guide.visible;
-    guide.visible = false;
     try {
       renderer.setPixelRatio(1);
       renderer.setSize(EXPORT_WIDTH, EXPORT_HEIGHT, false);
-      renderer.render(scene, exportCamera);
+      renderer.render(scene, camera);
       context.drawImage(canvas, 0, 0);
       drawExportCredit(context);
     } finally {
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(viewportWidth, viewportHeight, false);
-      guide.visible = showGuide;
       invalidate();
     }
     return output;
   }
 
   return {
-    setBuild, setTarget, pick, resize, advance, snapshot,
+    setBuild, setTarget, pick, resize, advance, beginPreview, fitPreview, endPreview, snapshot,
     render: () => renderer.render(scene, camera),
     orbit: (azimuth: number, polar: number, immediate: boolean) => moveCamera((v) => { v.theta += azimuth; v.phi += polar; }, immediate),
     zoom: (factor: number, immediate: boolean) => moveCamera((v) => { v.radius *= factor; }, immediate),

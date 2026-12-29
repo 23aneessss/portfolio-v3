@@ -34,6 +34,8 @@ export function initStackBuilder(
   groups: PieceGroup[],
 ) {
   const canvas = dialog.querySelector<HTMLCanvasElement>('[data-plate]')!;
+  const editorStage = canvas.parentElement!;
+  const exportStage = preview.querySelector<HTMLElement>('[data-export-stage]')!;
 
   const tray = dialog.querySelector<HTMLElement>('[data-tray]')!;
   const trayHint = dialog.querySelector<HTMLElement>('[data-tray-hint]')!;
@@ -43,10 +45,13 @@ export function initStackBuilder(
   const eraseButton = dialog.querySelector<HTMLButtonElement>('[data-erase]')!;
   const previewButton = dialog.querySelector<HTMLButtonElement>('[data-preview]')!;
   const previewLabel = dialog.querySelector<HTMLElement>('[data-preview-label]')!;
-  const exportImage = preview.querySelector<HTMLImageElement>('[data-export-image]')!;
-  const exportDownload = preview.querySelector<HTMLAnchorElement>('[data-export-download]')!;
+  const exportDownload = preview.querySelector<HTMLButtonElement>('[data-export-download]')!;
+  const exportLabel = preview.querySelector<HTMLElement>('[data-export-label]')!;
+  const exportStatus = preview.querySelector<HTMLElement>('[data-export-status]')!;
+  const exportTop = preview.querySelector<HTMLButtonElement>('[data-export-top]')!;
   const topButton = dialog.querySelector<HTMLButtonElement>('[data-top]')!;
   const cameraHint = dialog.querySelector<HTMLElement>('[data-camera-hint]')!;
+  const exportCameraHint = preview.querySelector<HTMLElement>('[data-export-camera-hint]')!;
   const plate: BuildPiece[][] = Array.from({ length: PLATE_SIZE ** 2 }, () => []);
   const history: Edit[] = [];
   const trayPieces = new Map<StackItem, TrayPiece>();
@@ -59,8 +64,9 @@ export function initStackBuilder(
   let dragged: TrayPiece | undefined;
   let erasing = false;
   let preparingPreview = false;
-  let previewUrl: string | null = null;
+  let downloading = false;
   let builderSession = 0;
+  let previewSession = 0;
   let hoverCell: number | null = null;
   let keyboardCell = Math.floor(PLATE_SIZE / 2) * (PLATE_SIZE + 1);
   let frame = 0;
@@ -69,9 +75,11 @@ export function initStackBuilder(
   let placementPress: { id: number; x: number; y: number } | null = null;
 
   function setCameraHint(touch: boolean): void {
-    cameraHint.textContent = touch
+    const hint = touch
       ? 'Swipe to orbit · Pinch to zoom · Two fingers to pan'
       : 'Drag to orbit · Scroll to zoom · Right-drag to pan';
+    cameraHint.textContent = hint;
+    exportCameraHint.textContent = hint;
   }
   setCameraHint(touchInput.matches);
   touchInput.addEventListener('change', (event) => setCameraHint(event.matches));
@@ -87,6 +95,14 @@ export function initStackBuilder(
     const height = canvas.clientHeight;
     if (!width || !height) return;
     view.resize(width, height);
+
+    if (preview.open) {
+      const moving = view.advance(time);
+      exportTop.setAttribute('aria-pressed', String(view.isTopView()));
+      view.render();
+      if (moving) queueDraw();
+      return;
+    }
 
     let landing: { cell: number; lift: number } | undefined;
     const updateBuild = buildChanged || !!snap;
@@ -265,14 +281,13 @@ export function initStackBuilder(
     view?.reset(reducedMotion.matches);
     status.textContent = 'Camera reset.';
   });
-  function releasePreview(): void {
-    if (!previewUrl) return;
-    const url = previewUrl;
-    previewUrl = null;
-    exportImage.removeAttribute('src');
-    exportDownload.removeAttribute('href');
-    // The visitor may close the viewer immediately after requesting a download.
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  function restoreEditor(): void {
+    if (canvas.parentElement !== exportStage) return;
+    editorStage.prepend(canvas);
+    canvas.setAttribute('aria-label', '3D build plate');
+    canvas.setAttribute('aria-describedby', 'builder-keys');
+    view?.endPreview();
+    queueDraw();
   }
 
   for (const button of preview.querySelectorAll('[data-preview-close]')) {
@@ -280,9 +295,12 @@ export function initStackBuilder(
   }
   preview.addEventListener('close', () => {
     if (preview.open) return;
-    releasePreview();
+    restoreEditor();
     if (dialog.open) previewButton.focus({ preventScroll: true });
   });
+
+  exportTop.addEventListener('click', () => view?.top(reducedMotion.matches));
+  preview.querySelector('[data-export-fit]')!.addEventListener('click', () => view?.fitPreview(plate));
 
   previewButton.addEventListener('click', async () => {
     if (!view || preparingPreview) return;
@@ -292,25 +310,59 @@ export function initStackBuilder(
     try {
       await Promise.allSettled([...new Set(plate.flat().map((piece) => piece.image))].map((image) => image.decode()));
       if (!dialog.open || session !== builderSession) return;
+      snap = null;
+      hoverCell = null;
+      pointers.clear();
+      placementPress = null;
       view.setBuild(plate);
-      const blob = await encodePng(view.snapshot(plate));
-      if (!dialog.open || session !== builderSession) return;
-      releasePreview();
-      previewUrl = URL.createObjectURL(blob);
-      exportImage.src = previewUrl;
-      exportDownload.href = previewUrl;
+      buildChanged = false;
+      canvas.setAttribute('aria-label', 'Interactive PNG preview');
+      canvas.setAttribute('aria-describedby', 'builder-export-keys');
+      exportStage.prepend(canvas);
+      view.beginPreview(plate);
+      exportStatus.textContent = '';
       preview.showModal();
+      previewSession++;
+      queueDraw();
     } catch {
-      releasePreview();
-      if (dialog.open && session === builderSession) status.textContent = 'Couldn’t create the PNG preview. Try again.';
+      restoreEditor();
+      if (dialog.open && session === builderSession) status.textContent = 'Couldn’t open the PNG preview. Try again.';
     } finally {
       preparingPreview = false;
       updateTools();
     }
   });
 
+  exportDownload.addEventListener('click', async () => {
+    if (!view || !preview.open || downloading) return;
+    const session = previewSession;
+    downloading = true;
+    exportDownload.disabled = true;
+    exportLabel.textContent = 'Preparing…';
+    exportStatus.textContent = '';
+    try {
+      const blob = await encodePng(view.snapshot());
+      if (!preview.open || session !== previewSession) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tech-stack-build.png';
+      preview.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      if (preview.open && session === previewSession) exportStatus.textContent = 'Couldn’t create the PNG. Try again.';
+    } finally {
+      downloading = false;
+      exportDownload.disabled = false;
+      exportLabel.textContent = 'Download PNG';
+    }
+  });
+
   canvas.addEventListener('pointerdown', (event) => {
     setCameraHint(event.pointerType === 'touch');
+    if (preview.open) return;
     pointers.add(event.pointerId);
     placementPress = pointers.size === 1 && event.isPrimary && event.button === 0
       ? { id: event.pointerId, x: event.clientX, y: event.clientY }
@@ -318,6 +370,7 @@ export function initStackBuilder(
     clearHover();
   });
   canvas.addEventListener('pointermove', (event) => {
+    if (preview.open) return;
     if (placementPress?.id === event.pointerId && Math.hypot(event.clientX - placementPress.x, event.clientY - placementPress.y) > 5) {
       placementPress = null;
     }
@@ -326,6 +379,7 @@ export function initStackBuilder(
     queueDraw();
   });
   canvas.addEventListener('pointerup', (event) => {
+    if (preview.open) return;
     pointers.delete(event.pointerId);
     if (placementPress?.id === event.pointerId) {
       if (Math.hypot(event.clientX - placementPress.x, event.clientY - placementPress.y) <= 5) {
@@ -337,6 +391,7 @@ export function initStackBuilder(
     queueDraw();
   });
   canvas.addEventListener('pointercancel', (event) => {
+    if (preview.open) return;
     pointers.delete(event.pointerId);
     placementPress = null;
     clearHover();
@@ -349,12 +404,20 @@ export function initStackBuilder(
   canvas.addEventListener('wheel', clearHover, { passive: true });
   canvas.addEventListener('dragleave', clearHover);
   canvas.addEventListener('dragover', (event) => {
+    if (preview.open) {
+      event.preventDefault();
+      return;
+    }
     if (!dragged) return;
     event.preventDefault();
     hoverCell = getCell(event);
     queueDraw();
   });
   canvas.addEventListener('drop', (event) => {
+    if (preview.open) {
+      event.preventDefault();
+      return;
+    }
     if (!dragged) return;
     event.preventDefault();
     const cell = getCell(event);
@@ -369,7 +432,7 @@ export function initStackBuilder(
     const move = KEY_MOVES[event.key];
     if (move) {
       event.preventDefault();
-      if (event.shiftKey) {
+      if (preview.open || event.shiftKey) {
         clearHover();
         view?.orbit(move[0] * Math.PI / 12, move[1] * Math.PI / 12, reducedMotion.matches);
         return;
@@ -384,6 +447,7 @@ export function initStackBuilder(
       clearHover();
       view?.zoom(event.key === '-' ? 1.2 : 1 / 1.2, reducedMotion.matches);
     } else if (event.key === 'Enter' || event.key === ' ' || event.key === 'Delete' || event.key === 'Backspace') {
+      if (preview.open) return;
       event.preventDefault();
       edit(keyboardCell, erasing || event.key === 'Delete' || event.key === 'Backspace');
     }

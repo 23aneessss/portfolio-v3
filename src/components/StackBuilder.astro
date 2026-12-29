@@ -1,5 +1,5 @@
 ---
-import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/stack-plate';
+import { EXPORT_CREDIT, EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/stack-plate';
 ---
 
 <button class="build-launcher" id="stack-build-launcher" type="button" aria-haspopup="dialog" aria-controls="stack-builder" hidden>
@@ -64,15 +64,30 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview" autofocus><span aria-hidden="true">×</span></button>
     <h2 id="stack-export-title">Export preview</h2>
   </header>
+  <div class="builder-viewport-bar">
+    <p class="builder-camera-hint" data-export-camera-hint>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+    <div class="builder-view" role="group" aria-label="Export camera controls">
+      <button class="builder-camera-button" type="button" data-export-top aria-pressed="false">
+        <span aria-hidden="true">⊞</span> Top view
+      </button>
+      <button class="builder-camera-button" type="button" data-export-fit>Fit build</button>
+    </div>
+  </div>
   <div class="builder-preview-image">
-    <img data-export-image width={EXPORT_WIDTH} height={EXPORT_HEIGHT} alt="Your build with a credit to Aness Bouziani’s portfolio" />
+    <div class="builder-preview-frame" data-export-stage>
+      <span class="builder-preview-credit">{EXPORT_CREDIT}</span>
+    </div>
+    <p class="builder-sr-only" id="builder-export-keys">Use the arrow keys to orbit and plus or minus to zoom.</p>
   </div>
   <footer class="builder-preview-footer">
     <button class="builder-preview-back" type="button" data-preview-close>Back to build</button>
-    <p class="builder-export-size">PNG · {EXPORT_WIDTH} × {EXPORT_HEIGHT}</p>
-    <a class="builder-save" data-export-download download="tech-stack-build.png">
-      <span aria-hidden="true">↓</span> Download PNG
-    </a>
+    <div class="builder-export-size">
+      PNG · {EXPORT_WIDTH} × {EXPORT_HEIGHT}
+      <output class="builder-export-status" data-export-status aria-live="polite"></output>
+    </div>
+    <button class="builder-save" type="button" data-export-download>
+      <span aria-hidden="true">↓</span> <span data-export-label>Download PNG</span>
+    </button>
   </footer>
 </dialog>
 
@@ -431,28 +446,52 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
   .builder-preview {
     width: min(100% - 32px, 1000px);
-    height: min(100dvh - 30px, (100vw - 40px) * 0.5625 + 180px, 720px);
+    height: min(100dvh - 30px, (100vw - 40px) * 0.5625 + 224px, 746px);
     overflow: hidden;
   }
   .builder-preview[open] {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
   .builder-preview > .builder-header {
     grid-area: auto;
   }
   .builder-preview-image {
-    position: relative;
+    display: grid;
+    place-items: center;
     min-height: 0;
+    padding: 8px;
     background: #efefef;
   }
-  .builder-preview-image img {
+  .builder-preview-frame {
+    position: relative;
+    width: min(100%, max(0px, (100dvh - 242px) * (16 / 9)));
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    background: #eaf1f8;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 5px 18px rgb(0 0 0 / 10%);
+  }
+  .builder-preview-frame canvas {
     position: absolute;
-    inset: 8px;
+    inset: 0;
     display: block;
-    width: calc(100% - 16px);
-    height: calc(100% - 16px);
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    cursor: grab;
+    touch-action: none;
+  }
+  .builder-preview-frame canvas:active { cursor: grabbing; }
+  .builder-preview-frame canvas:focus-visible { outline-offset: -2px; }
+  .builder-preview-credit {
+    position: absolute;
+    right: 2.5%;
+    bottom: 3.333%;
+    color: #475b71;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    pointer-events: none;
   }
   .builder-preview-footer {
     display: grid;
@@ -469,20 +508,16 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     font-size: 12px;
     text-align: center;
   }
+  .builder-export-status { display: block; color: #8d3044; }
+  .builder-export-status:empty { display: none; }
 
   @supports (width: 1cqh) {
-    .builder-preview-image {
-      container-type: size;
-      display: grid;
-      place-items: center;
+    .builder-preview-image { container-type: size; }
+    .builder-preview-frame {
+      container-type: inline-size;
+      width: min(100cqw, 100cqh * (16 / 9));
     }
-    .builder-preview-image img {
-      position: static;
-      width: min(100cqw - 24px, max(0px, (100cqh - 24px) * (16 / 9)));
-      height: auto;
-      border-radius: 6px;
-      box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 5px 18px rgb(0 0 0 / 10%);
-    }
+    .builder-preview-credit { font-size: 1.3125cqw; }
   }
 
   @keyframes build-unlock {
