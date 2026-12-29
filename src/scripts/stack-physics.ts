@@ -25,7 +25,7 @@ const CHIP = 62; // icon card square, px
 const SLOT_GAP = 12;
 const SLOT_W = CHIP + SLOT_GAP;
 const LAUNCH_INTERVAL = 58; // ms between icons leaving the folder
-const FLOAT_MS = 4_000; // how long each icon holds the line before falling
+const FLOAT_MS = 3_000; // how long each icon holds the line before falling
 const SPRING = 0.0002; // steering strength toward the line slot
 const FLOATING_GROUP = -1; // Matter group: same negative group = never collide
 const CHIP_CATEGORY = 0x0001;

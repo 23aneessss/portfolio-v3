@@ -10,15 +10,13 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
 <dialog class="builder" id="stack-builder" aria-labelledby="builder-title">
   <div class="builder-layout">
     <header class="builder-header">
-      <div>
-        <h2 id="builder-title">Build plate</h2>
-        <p>Place pieces on the {PLATE_SIZE} × {PLATE_SIZE} grid. Stack up to {MAX_STACK} cubes high.</p>
-      </div>
-      <button class="builder-close" type="button" data-close aria-label="Close build plate">×</button>
+      <button class="builder-close" type="button" data-close aria-label="Close build plate"><span aria-hidden="true">×</span></button>
+      <h2 id="builder-title">Build plate</h2>
     </header>
 
     <aside class="builder-supply" aria-labelledby="builder-tray-title">
       <h2 id="builder-tray-title">Parts tray</h2>
+      <p class="builder-tray-guide">Place pieces on the {PLATE_SIZE} × {PLATE_SIZE} grid. Stack up to {MAX_STACK} cubes high.</p>
       <div class="builder-tray" data-tray></div>
       <p class="builder-tray-hint" data-tray-hint>More pieces arrive as icons land.</p>
     </aside>
@@ -58,17 +56,15 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
 
 <dialog class="builder builder-preview" id="stack-export-preview" aria-labelledby="stack-export-title">
   <header class="builder-header">
-    <div>
-      <h2 id="stack-export-title">Export preview</h2>
-      <p>PNG · {EXPORT_WIDTH} × {EXPORT_HEIGHT}</p>
-    </div>
-    <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview" autofocus>×</button>
+    <button class="builder-close" type="button" data-preview-close aria-label="Close PNG preview" autofocus><span aria-hidden="true">×</span></button>
+    <h2 id="stack-export-title">Export preview</h2>
   </header>
   <div class="builder-preview-image">
     <img data-export-image width={EXPORT_WIDTH} height={EXPORT_HEIGHT} alt="Your build with a credit to Aness Bouziani’s portfolio" />
   </div>
   <footer class="builder-preview-footer">
     <button class="builder-preview-back" type="button" data-preview-close>Back to build</button>
+    <p class="builder-export-size">PNG · {EXPORT_WIDTH} × {EXPORT_HEIGHT}</p>
     <a class="builder-save" data-export-download download="tech-stack-build.png">
       <span aria-hidden="true">↓</span> Download PNG
     </a>
@@ -110,25 +106,31 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
 
   .builder {
-    --builder-surface: oklch(0.993 0.004 244);
-    --builder-panel: oklch(0.974 0.008 244);
-    --builder-line: oklch(0.9 0.018 244);
-    --builder-ink: oklch(0.28 0.045 254);
-    --builder-muted: oklch(0.47 0.046 254);
+    --builder-surface: #fff;
+    --builder-panel: #fafafa;
+    --builder-line: #dcdcdc;
+    --builder-ink: #141414;
+    --builder-muted: #666;
     width: min(100% - 32px, 1152px);
     max-width: none;
     max-height: calc(100dvh - 30px);
     margin: auto;
     padding: 0;
     border: 1px solid var(--builder-line);
-    border-radius: 20px;
+    border-radius: 14px;
     background: var(--builder-surface);
     color: var(--builder-ink);
-    box-shadow: 0 22px 74px -28px #0d203d80, 0 2px 8px #2137541c;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 20%), 0 2px 10px rgb(0 0 0 / 10%);
   }
   .builder[open] { animation: builder-open 250ms cubic-bezier(0.2, 0.75, 0.3, 1) both; }
   .builder::backdrop {
-    background: #26374957;
+    background: rgb(20 20 20 / 22%);
+  }
+  .builder:has(+ .builder-preview[open]) {
+    visibility: hidden;
+  }
+  .builder:has(+ .builder-preview[open])::backdrop {
+    background: transparent;
   }
   .builder-layout {
     display: grid;
@@ -137,42 +139,46 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
   .builder-header {
     grid-area: header;
-    display: flex;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
     align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    padding: 18px 22px;
+    gap: 8px;
+    padding: 4px 10px;
     border-bottom: 1px solid var(--builder-line);
+    background: #f0f0f0;
   }
   .builder-header h2 {
     margin: 0;
-    font-size: 1.5rem;
-    line-height: 1.12;
-    letter-spacing: -0.035em;
-  }
-  .builder-header p {
-    margin: 7px 0 0;
-    color: var(--builder-muted);
-    font-size: 14px;
-    line-height: 1.35;
+    color: var(--builder-ink);
+    text-align: center;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.25;
   }
   .builder-close {
     appearance: none;
     display: grid;
     place-items: center;
-    flex: 0 0 42px;
-    height: 42px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border: 1px solid var(--builder-line);
-    border-radius: 10px;
-    background: var(--builder-panel);
-    color: var(--builder-ink);
-    font-family: inherit;
-    font-size: 23px;
-    line-height: 1;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
     cursor: pointer;
   }
-  .builder-close:hover { background: #e6eef8; }
+  .builder-close span {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #d84b45;
+    border-radius: 50%;
+    background: #ff5f57;
+    color: #63140f;
+    font: 700 12px/1 system-ui, sans-serif;
+  }
+  .builder-close:hover span { background: #ff7870; }
 
   .builder-supply {
     grid-area: supply;
@@ -181,7 +187,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     background: var(--builder-panel);
   }
   .builder-supply > h2 {
-    margin: 0 0 14px;
+    margin: 0 0 6px;
     font-size: 15px;
     letter-spacing: -0.02em;
   }
@@ -192,13 +198,19 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   }
   .builder-tray-hint {
     margin: 13px 0 0;
-    color: #4e6279;
+    color: var(--builder-muted);
     font-size: 12px;
+    line-height: 1.4;
+  }
+  .builder-tray-guide {
+    margin: 0 0 16px;
+    color: var(--builder-muted);
+    font-size: 13px;
     line-height: 1.4;
   }
   .builder-tray :global(.builder-part-group h3) {
     margin: 0 0 6px;
-    color: #4e6279;
+    color: var(--builder-muted);
     font-size: 12px;
     font-weight: 650;
   }
@@ -214,19 +226,19 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     min-width: 0;
     aspect-ratio: 1;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--part-color) 37%, #d2dfeb);
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--part-color) 15%, white);
+    border: 1px solid color-mix(in srgb, var(--part-color) 28%, var(--builder-line));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--part-color) 9%, var(--builder-surface));
     cursor: grab;
   }
   .builder-tray :global(.builder-part[hidden]) { display: none; }
   .builder-tray :global(.builder-part:hover) {
-    background: color-mix(in srgb, var(--part-color) 32%, white);
+    background: color-mix(in srgb, var(--part-color) 22%, var(--builder-surface));
   }
   .builder-tray :global(.builder-part[aria-pressed='true']) {
-    border-color: #386598;
-    background: color-mix(in srgb, var(--part-color) 38%, white);
-    box-shadow: 0 0 0 1px #386598;
+    border-color: var(--builder-ink);
+    background: color-mix(in srgb, var(--part-color) 26%, var(--builder-surface));
+    box-shadow: 0 0 0 1px var(--builder-ink);
   }
   .builder-tray :global(.builder-part img) {
     width: 58%;
@@ -250,7 +262,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     position: relative;
     display: grid;
     place-items: center;
-    background: #eaf1f8;
+    background: var(--builder-panel);
   }
   .builder-stage canvas {
     display: block;
@@ -267,7 +279,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     gap: 3px;
     padding: 3px;
     border: 1px solid var(--builder-line);
-    border-radius: 11px;
+    border-radius: 8px;
     background: var(--builder-panel);
   }
   .builder-camera-button {
@@ -279,29 +291,32 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     min-height: 32px;
     padding: 0 9px;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: 6px;
     background: transparent;
     color: var(--builder-ink);
-    font: 650 12px/1.2 system-ui, sans-serif;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
   }
   .builder-camera-button span {
-    color: #4a6c91;
+    color: var(--builder-muted);
     font-size: 17px;
     font-weight: 500;
     line-height: 1;
   }
-  .builder-camera-button:hover { background: #e8eff8; }
+  .builder-camera-button:hover { background: #ededed; }
   .builder-camera-button[aria-pressed='true'] {
-    border-color: #abc9e6;
-    background: #e4f1fc;
-    color: #203a57;
+    border-color: var(--builder-line);
+    background: var(--builder-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
   }
-  .builder-camera-button[aria-pressed='true'] span { color: #3a6697; }
+  .builder-camera-button[aria-pressed='true'] span { color: var(--builder-ink); }
   .builder-camera-button:active { transform: translateY(1px); }
   .builder-camera-button:focus-visible {
-    outline: 2px solid #5489bb;
+    outline: 2px solid #6fbbff;
     outline-offset: -2px;
   }
   .builder-camera-hint {
@@ -325,6 +340,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     gap: 8px 12px;
     padding: 12px 16px;
     border-top: 1px solid var(--builder-line);
+    background: var(--builder-panel);
   }
   .builder-tools { display: flex; gap: 6px; }
   .builder-tools button,
@@ -333,18 +349,18 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     appearance: none;
     min-height: 38px;
     padding: 0 13px;
-    border: 1px solid #d5e0eb;
-    border-radius: 10px;
-    background: #f3f7fb;
-    color: #294564;
+    border: 1px solid var(--builder-line);
+    border-radius: 8px;
+    background: var(--builder-surface);
+    color: var(--builder-ink);
     font-family: inherit;
     font-size: 13px;
-    font-weight: 650;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
   }
   .builder-tools button:hover:not(:disabled),
-  .builder-preview-back:hover { background: #e6effa; }
+  .builder-preview-back:hover { background: #f1f1f1; }
   .builder-tools button[aria-pressed='true'] {
     border-color: #e6b3bd;
     background: #ffe9ed;
@@ -354,13 +370,13 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    border-color: #20497b;
-    background: #20497b;
+    border-color: var(--builder-ink);
+    background: var(--builder-ink);
     color: #fff;
     text-decoration: none;
   }
   .builder-save > [aria-hidden] { font-size: 17px; line-height: 1; }
-  .builder-save:hover:not(:disabled) { background: #316096; }
+  .builder-save:hover:not(:disabled) { background: #2c2c2c; }
   .builder-tools button:disabled,
   .builder-save:disabled { opacity: 0.48; cursor: default; }
   .builder-status {
@@ -384,7 +400,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
   .builder-preview-image {
     position: relative;
     min-height: 0;
-    background: oklch(0.94 0.015 244);
+    background: #efefef;
   }
   .builder-preview-image img {
     position: absolute;
@@ -395,12 +411,19 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     object-fit: contain;
   }
   .builder-preview-footer {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     padding: 12px 16px;
     border-top: 1px solid var(--builder-line);
+    background: var(--builder-panel);
+  }
+  .builder-export-size {
+    margin: 0;
+    color: var(--builder-muted);
+    font-size: 12px;
+    text-align: center;
   }
 
   @supports (width: 1cqh) {
@@ -414,7 +437,7 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
       width: min(100cqw - 24px, max(0px, (100cqh - 24px) * (16 / 9)));
       height: auto;
       border-radius: 6px;
-      box-shadow: 0 1px 3px #1d334622, 0 8px 22px #203b5622;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 5px 18px rgb(0 0 0 / 10%);
     }
   }
 
@@ -433,16 +456,14 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
       bottom: max(16px, env(safe-area-inset-bottom));
       right: 15px;
     }
-    .builder { width: calc(100% - 20px); border-radius: 16px; }
+    .builder { width: calc(100% - 20px); }
     .builder-layout {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: 'header' 'workspace' 'supply';
     }
-    .builder-header { padding: 15px; }
-    .builder-header p { font-size: 13px; }
     .builder-supply {
       padding: 12px;
-      border-top: 1px solid #e3ebf2;
+      border-top: 1px solid var(--builder-line);
       border-right: 0;
     }
     .builder-supply > h2 { margin-bottom: 8px; }
@@ -465,6 +486,8 @@ import { EXPORT_HEIGHT, EXPORT_WIDTH, MAX_STACK, PLATE_SIZE } from '../scripts/s
     .builder-stage canvas { height: auto; aspect-ratio: 720 / 470; }
     .builder-footer { grid-template-columns: 1fr auto; padding: 8px 12px; gap: 4px 8px; }
     .builder-status { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+    .builder-preview-footer { grid-template-columns: auto auto; justify-content: space-between; gap: 6px 8px; }
+    .builder-export-size { grid-column: 1 / -1; grid-row: 2; }
     .builder-tools button,
     .builder-save { padding: 0 8px; }
   }
