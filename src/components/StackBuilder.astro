@@ -1,3 +1,7 @@
+---
+import { MAX_STACK } from '../scripts/stack-plate';
+---
+
 <button class="build-launcher" id="stack-build-launcher" type="button" aria-haspopup="dialog" aria-controls="stack-builder" hidden>
   <span class="build-mark" aria-hidden="true"></span>
   Build plate
@@ -8,7 +12,7 @@
     <header class="builder-header">
       <div>
         <h2 id="builder-title">Build plate</h2>
-        <p>Pick a piece, then place it on the grid. Stack up to three high.</p>
+        <p>Choose a piece and place it on the grid. Stack up to {MAX_STACK} cubes high.</p>
       </div>
       <button class="builder-close" type="button" data-close aria-label="Close build plate">×</button>
     </header>
@@ -23,22 +27,27 @@
       <div class="builder-stage">
         <canvas data-plate width="720" height="470" tabindex="0" aria-label="3D build plate" aria-describedby="builder-keys"></canvas>
         <div class="builder-view" role="group" aria-label="Camera controls">
-          <button type="button" data-rotate aria-label="Rotate the camera 90 degrees">Rotate</button>
-          <button type="button" data-top>Top view</button>
-          <button type="button" data-reset aria-label="Reset camera">Reset</button>
+          <button class="builder-camera-button" type="button" data-rotate aria-label="Rotate the camera 90 degrees">
+            <span aria-hidden="true">↻</span> Rotate
+          </button>
+          <button class="builder-camera-button" type="button" data-top aria-pressed="false">
+            <span aria-hidden="true">⊞</span> Top view
+          </button>
+          <button class="builder-camera-button" type="button" data-reset aria-label="Reset camera">
+            <span aria-hidden="true">⌂</span> Reset
+          </button>
         </div>
         <p class="builder-keys" id="builder-keys">Use arrow keys to select a square, Enter to place, and Delete to remove the top cube. Use Shift and the arrow keys to orbit, and plus or minus to zoom.</p>
       </div>
-      <p class="builder-camera-hint">
-        <span class="builder-camera-pointer">Drag to orbit · Scroll to zoom · Right-drag to pan</span>
-        <span class="builder-camera-touch">Swipe to orbit · Pinch to zoom · Two fingers to pan</span>
-      </p>
+      <p class="builder-camera-hint" data-camera-hint>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
       <footer class="builder-footer">
         <div class="builder-tools" aria-label="Build tools" role="group">
           <button type="button" data-erase aria-pressed="false" disabled>Erase</button>
           <button type="button" data-undo disabled>Undo</button>
         </div>
-        <button class="builder-save" type="button" data-save disabled>Save PNG</button>
+        <button class="builder-save" type="button" data-save disabled>
+          <span aria-hidden="true">↓</span> <span data-save-label>Save PNG</span>
+        </button>
         <output class="builder-status" data-status aria-live="polite"></output>
       </footer>
     </div>
@@ -80,21 +89,21 @@
   }
 
   .builder {
-    width: min(100% - 32px, 1040px);
+    width: min(100% - 32px, 1080px);
     max-width: none;
     max-height: calc(100dvh - 30px);
     margin: auto;
     padding: 0;
-    border: 1px solid #dbe4ed;
-    border-radius: 22px;
-    background: #fcfdff;
-    color: #17283e;
-    box-shadow: 0 25px 95px -24px #0c1b365c;
+    border: 1px solid #cbd8e7;
+    border-radius: 24px;
+    background: #fff;
+    color: #182a41;
+    box-shadow: 0 28px 90px -26px #0c1b3678, 0 4px 20px #23395321;
   }
   .builder[open] { animation: builder-open 250ms cubic-bezier(0.2, 0.75, 0.3, 1) both; }
   .builder::backdrop {
-    background: #21344b48;
-    backdrop-filter: blur(5px);
+    background: #192d474d;
+    backdrop-filter: blur(6px);
   }
   .builder-layout {
     display: grid;
@@ -104,11 +113,12 @@
   .builder-header {
     grid-area: header;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 18px;
-    padding: 22px 24px;
-    border-bottom: 1px solid #e3ebf2;
+    padding: 20px 24px;
+    border-bottom: 1px solid #dde7f0;
+    background: linear-gradient(100deg, #fff, #f0f6ff);
   }
   .builder-header h2 {
     margin: 0;
@@ -123,12 +133,17 @@
     line-height: 1.35;
   }
   .builder-close {
-    flex: 0 0 36px;
-    height: 36px;
-    border: 1px solid #dbe5ee;
-    border-radius: 10px;
-    background: #f3f7fb;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid #d6e1ed;
+    border-radius: 50%;
+    background: #fff;
     color: #23374f;
+    font-family: inherit;
     font-size: 23px;
     line-height: 1;
     cursor: pointer;
@@ -137,7 +152,7 @@
 
   .builder-supply {
     grid-area: supply;
-    padding: 18px 16px;
+    padding: 20px 16px;
     border-right: 1px solid #e3ebf2;
     background: #f8fafd;
   }
@@ -169,13 +184,14 @@
     gap: 5px;
   }
   .builder-tray :global(.builder-part) {
+    appearance: none;
     display: grid;
     place-items: center;
     min-width: 0;
     aspect-ratio: 1;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--part-color) 42%, #ccd9e7);
-    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--part-color) 37%, #d2dfeb);
+    border-radius: 9px;
     background: color-mix(in srgb, var(--part-color) 15%, white);
     cursor: grab;
   }
@@ -213,24 +229,60 @@
   .builder-stage canvas:active { cursor: grabbing; }
   .builder-stage canvas:focus-visible { outline-offset: -3px; }
   .builder-view {
-    display: flex;
-    gap: 5px;
     position: absolute;
-    top: 12px;
-    right: 12px;
+    z-index: 1;
+    top: 14px;
+    right: 16px;
+    display: flex;
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid #334e6c;
+    border-radius: 14px;
+    background: #20344c;
+    box-shadow: 0 6px 16px #233b5a30;
+  }
+  .builder-camera-button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 35px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: #f4f8fe;
+    font: 650 12px/1.2 system-ui, sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .builder-camera-button span {
+    color: #b2d7ff;
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .builder-camera-button:hover { background: #314d6e; }
+  .builder-camera-button[aria-pressed='true'] {
+    border-color: #85b9eb;
+    background: #dbeeff;
+    color: #203a57;
+  }
+  .builder-camera-button[aria-pressed='true'] span { color: #3a6697; }
+  .builder-camera-button:active { transform: translateY(1px); }
+  .builder-camera-button:focus-visible {
+    outline: 2px solid #a9dcff;
+    outline-offset: -2px;
   }
   .builder-camera-hint {
     margin: 0;
-    padding: 7px 16px;
-    background: #eaf1f8;
+    padding: 8px 12px;
+    background: #f1f5fa;
     color: #425971;
     text-align: center;
     font-size: 12px;
-  }
-  .builder-camera-touch { display: none; }
-  @media (hover: none) {
-    .builder-camera-pointer { display: none; }
-    .builder-camera-touch { display: inline; }
+    line-height: 1.4;
   }
   .builder-keys {
     position: absolute;
@@ -249,13 +301,13 @@
     border-top: 1px solid #dce6f0;
   }
   .builder-tools { display: flex; gap: 6px; }
-  .builder-view button,
   .builder-tools button,
   .builder-save {
-    min-height: 35px;
-    padding: 0 11px;
+    appearance: none;
+    min-height: 38px;
+    padding: 0 13px;
     border: 1px solid #d5e0eb;
-    border-radius: 8px;
+    border-radius: 10px;
     background: #f3f7fb;
     color: #294564;
     font-family: inherit;
@@ -264,7 +316,6 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  .builder-view button:hover,
   .builder-tools button:hover:not(:disabled) { background: #e6effa; }
   .builder-tools button[aria-pressed='true'] {
     border-color: #e6b3bd;
@@ -272,11 +323,15 @@
     color: #8d3044;
   }
   .builder-save {
-    border-color: #214464;
-    background: #214464;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border-color: #20497b;
+    background: #20497b;
     color: #fff;
   }
-  .builder-save:hover:not(:disabled) { background: #315a80; }
+  .builder-save > [aria-hidden] { font-size: 17px; line-height: 1; }
+  .builder-save:hover:not(:disabled) { background: #316096; }
   .builder-tools button:disabled,
   .builder-save:disabled { opacity: 0.48; cursor: default; }
   .builder-status {
@@ -327,8 +382,8 @@
       grid-auto-flow: column;
     }
     .builder-footer { padding: 10px 12px; gap: 5px 8px; }
-    .builder-view { top: 7px; right: 7px; }
-    .builder-view button,
+    .builder-view { top: 8px; right: 8px; }
+    .builder-camera-button { min-height: 34px; padding: 0 7px; gap: 4px; }
     .builder-tools button,
     .builder-save { padding: 0 8px; }
   }

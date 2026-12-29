@@ -3,7 +3,6 @@ import { createPlateView, MAX_STACK, PLATE_SIZE, type BuildPiece } from './stack
 
 interface PieceGroup {
   label: string;
-  color: number;
   items: StackItem[];
 }
 
@@ -44,10 +43,15 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   const undoButton = dialog.querySelector<HTMLButtonElement>('[data-undo]')!;
   const eraseButton = dialog.querySelector<HTMLButtonElement>('[data-erase]')!;
   const saveButton = dialog.querySelector<HTMLButtonElement>('[data-save]')!;
+  const saveLabel = dialog.querySelector<HTMLElement>('[data-save-label]')!;
+  const topButton = dialog.querySelector<HTMLButtonElement>('[data-top]')!;
+  const cameraHint = dialog.querySelector<HTMLElement>('[data-camera-hint]')!;
+  const mascot = new Image();
   const plate: BuildPiece[][] = Array.from({ length: PLATE_SIZE ** 2 }, () => []);
   const history: Edit[] = [];
   const trayPieces = new Map<StackItem, TrayPiece>();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const touchInput = window.matchMedia('(hover: none) and (pointer: coarse)');
   let view: ReturnType<typeof createPlateView> | undefined;
   let buildChanged = true;
   let unlocked = 0;
@@ -61,6 +65,14 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   let snap: { cell: number; started: number } | null = null;
   const pointers = new Set<number>();
   let placementPress: { id: number; x: number; y: number } | null = null;
+
+  function setCameraHint(touch: boolean): void {
+    cameraHint.textContent = touch
+      ? 'Swipe to orbit · Pinch to zoom · Two fingers to pan'
+      : 'Drag to orbit · Scroll to zoom · Right-drag to pan';
+  }
+  setCameraHint(touchInput.matches);
+  touchInput.addEventListener('change', (event) => setCameraHint(event.matches));
 
   function queueDraw(): void {
     if (dialog.open && view && !frame) frame = requestAnimationFrame(draw);
@@ -92,6 +104,8 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     view.setTarget(hovered === null || hovered === landing?.cell ? undefined : {
       cell: hovered, height: plate[hovered].length, piece, erase: erasing,
     });
+    const topActive = String(view.isTopView());
+    if (topButton.getAttribute('aria-pressed') !== topActive) topButton.setAttribute('aria-pressed', topActive);
     view.render();
     if (landing || moving) queueDraw();
   }
@@ -102,6 +116,7 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     eraseButton.disabled = empty;
     eraseButton.setAttribute('aria-pressed', String(erasing));
     saveButton.disabled = saving || empty;
+    saveLabel.textContent = saving ? 'Saving…' : 'Save PNG';
     selected?.button.setAttribute('aria-pressed', String(!erasing));
   }
 
@@ -161,7 +176,6 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     const section = document.createElement('section');
     section.className = 'builder-part-group';
     section.hidden = true;
-    section.style.setProperty('--part-color', `#${group.color.toString(16).padStart(6, '0')}`);
     const title = document.createElement('h3');
     title.textContent = group.label;
     const parts = document.createElement('div');
@@ -180,12 +194,13 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
       button.draggable = true;
       button.hidden = true;
       button.title = item.name;
+      button.style.setProperty('--part-color', `#${item.color.toString(16).padStart(6, '0')}`);
       button.setAttribute('aria-pressed', 'false');
       button.setAttribute('aria-label', item.name);
       button.appendChild(image);
       parts.appendChild(button);
 
-      const entry = { piece: { name: item.name, image, color: group.color }, button, group: section };
+      const entry = { piece: { name: item.name, image, color: item.color }, button, group: section };
       trayPieces.set(item, entry);
       button.addEventListener('click', () => select(entry));
       button.addEventListener('dragstart', (event) => {
@@ -205,6 +220,7 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
 
   launcher.addEventListener('click', () => {
     dialog.showModal();
+    if (!mascot.getAttribute('src')) mascot.src = '/avatar-smile.webp';
     if (!view) {
       try {
         view = createPlateView(canvas, queueDraw);
@@ -236,7 +252,7 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     view?.orbit(Math.PI / 2, 0, reducedMotion.matches);
     status.textContent = 'Camera turned a quarter turn.';
   });
-  dialog.querySelector('[data-top]')!.addEventListener('click', () => {
+  topButton.addEventListener('click', () => {
     clearHover();
     view?.top(reducedMotion.matches);
     status.textContent = 'Overhead view.';
@@ -252,8 +268,9 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
     updateTools();
     try {
       await Promise.allSettled([...new Set(plate.flat().map((piece) => piece.image))].map((image) => image.decode()));
+      await mascot.decode();
       view.setBuild(plate);
-      await saveBuild(view.snapshot());
+      await saveBuild(view.snapshot(plate, mascot));
       status.textContent = 'PNG ready.';
     } catch {
       status.textContent = 'Couldn’t save the PNG. Try again.';
@@ -264,6 +281,7 @@ export function initStackBuilder(launcher: HTMLButtonElement, dialog: HTMLDialog
   });
 
   canvas.addEventListener('pointerdown', (event) => {
+    setCameraHint(event.pointerType === 'touch');
     pointers.add(event.pointerId);
     placementPress = pointers.size === 1 && event.isPrimary && event.button === 0
       ? { id: event.pointerId, x: event.clientX, y: event.clientY }

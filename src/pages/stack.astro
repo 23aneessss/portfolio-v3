@@ -48,41 +48,41 @@ import StackBuilder from '../components/StackBuilder.astro';
 
   const STACK: Record<string, StackItem[]> = {
     languages: [
-      { name: 'JavaScript', icon: dev('javascript/javascript-original') },
-      { name: 'TypeScript', icon: dev('typescript/typescript-original') },
-      { name: 'Python', icon: dev('python/python-original') },
-      { name: 'C', icon: dev('c/c-original') },
-      { name: 'C++', icon: dev('cplusplus/cplusplus-original') },
-      { name: 'Go', icon: dev('go/go-original') },
-      { name: 'Swift', icon: dev('swift/swift-original') },
-      { name: 'Dart', icon: dev('dart/dart-original') },
-      { name: 'HTML5', icon: dev('html5/html5-original') },
-      { name: 'CSS3', icon: dev('css3/css3-original') },
-      { name: 'Java', icon: dev('java/java-original') },
+      { name: 'JavaScript', icon: dev('javascript/javascript-original'), color: 0xf0db4f },
+      { name: 'TypeScript', icon: dev('typescript/typescript-original'), color: 0x007acc },
+      { name: 'Python', icon: dev('python/python-original'), color: 0x306998 },
+      { name: 'C', icon: dev('c/c-original'), color: 0xa9bacd },
+      { name: 'C++', icon: dev('cplusplus/cplusplus-original'), color: 0x00599c },
+      { name: 'Go', icon: dev('go/go-original'), color: 0x6ad7e5 },
+      { name: 'Swift', icon: dev('swift/swift-original'), color: 0xf05138 },
+      { name: 'Dart', icon: dev('dart/dart-original'), color: 0x00a8e1 },
+      { name: 'HTML5', icon: dev('html5/html5-original'), color: 0xe44d26 },
+      { name: 'CSS3', icon: dev('css3/css3-original'), color: 0x1572b6 },
+      { name: 'Java', icon: dev('java/java-original'), color: 0x0074bd },
     ],
     frameworks: [
-      { name: 'React', icon: dev('react/react-original') },
-      { name: 'Next.js', icon: dev('nextjs/nextjs-original') },
-      { name: 'React Native', icon: dev('react/react-original') },
-      { name: 'Flutter', icon: dev('flutter/flutter-original') },
-      { name: 'SwiftUI', icon: dev('swift/swift-original') },
-      { name: 'Node.js', icon: dev('nodejs/nodejs-original') },
-      { name: 'Express.js', icon: dev('express/express-original') },
-      { name: 'NestJS', icon: dev('nestjs/nestjs-original') },
-      { name: 'FastAPI', icon: dev('fastapi/fastapi-original') },
-      { name: 'Django', icon: dev('django/django-plain') },
-      { name: 'Flask', icon: dev('flask/flask-original') },
-      { name: 'tRPC', icon: dev('trpc/trpc-original') },
-      { name: 'Hono', icon: '/icons/stack/hono.svg' },
-      { name: 'Discord.js', icon: dev('discordjs/discordjs-original') },
+      { name: 'React', icon: dev('react/react-original'), color: 0x61dafb },
+      { name: 'Next.js', icon: dev('nextjs/nextjs-original'), color: 0x151515 },
+      { name: 'React Native', icon: dev('react/react-original'), color: 0x61dafb },
+      { name: 'Flutter', icon: dev('flutter/flutter-original'), color: 0x3fb6d3 },
+      { name: 'SwiftUI', icon: dev('swift/swift-original'), color: 0xf05138 },
+      { name: 'Node.js', icon: dev('nodejs/nodejs-original'), color: 0x52a044 },
+      { name: 'Express.js', icon: dev('express/express-original'), color: 0x252525 },
+      { name: 'NestJS', icon: dev('nestjs/nestjs-original'), color: 0xdf234f },
+      { name: 'FastAPI', icon: dev('fastapi/fastapi-original'), color: 0x049688 },
+      { name: 'Django', icon: dev('django/django-plain'), color: 0x092e20 },
+      { name: 'Flask', icon: dev('flask/flask-original'), color: 0x1c1c1c },
+      { name: 'tRPC', icon: dev('trpc/trpc-original'), color: 0x398ccb },
+      { name: 'Hono', icon: '/icons/stack/hono.svg', color: 0xe36002 },
+      { name: 'Discord.js', icon: dev('discordjs/discordjs-original'), color: 0x5865f2 },
     ],
     tools: [
-      { name: 'Docker', icon: dev('docker/docker-original') },
-      { name: 'Linux', icon: dev('linux/linux-original') },
-      { name: 'Git', icon: dev('git/git-original') },
-      { name: 'GitHub', icon: dev('github/github-original') },
-      { name: 'Figma', icon: dev('figma/figma-original') },
-      { name: 'Adobe Illustrator', icon: dev('illustrator/illustrator-plain') },
+      { name: 'Docker', icon: dev('docker/docker-original'), color: 0x00acd3 },
+      { name: 'Linux', icon: dev('linux/linux-original'), color: 0x1e1e1e },
+      { name: 'Git', icon: dev('git/git-original'), color: 0xf34f29 },
+      { name: 'GitHub', icon: dev('github/github-original'), color: 0x181616 },
+      { name: 'Figma', icon: dev('figma/figma-original'), color: 0xf24e1e },
+      { name: 'Adobe Illustrator', icon: dev('illustrator/illustrator-plain'), color: 0x330000 },
     ],
   };
 
@@ -115,7 +115,7 @@ import StackBuilder from '../components/StackBuilder.astro';
     el.style.setProperty('--folder-color', `#${color.toString(16)}`);
     mountObject(canvas, 'folder', el, { recolor: color, fit: 0.84 });
     el.addEventListener('stack:tidy', () => hop(canvas, 16));
-    return { el, items: STACK[kind], label, color };
+    return { el, items: STACK[kind], label };
   });
 
   const secret = document.getElementById('secret-folder')!;

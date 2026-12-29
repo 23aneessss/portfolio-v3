@@ -12,6 +12,7 @@ import Matter from 'matter-js';
 export interface StackItem {
   name: string;
   icon: string;
+  color: number;
 }
 
 export interface StationDef {

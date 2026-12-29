@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const PLATE_SIZE = 8;
-export const MAX_STACK = 3;
+export const MAX_STACK = 8;
 
 const CELL_COUNT = PLATE_SIZE ** 2;
 const MAX_CUBES = CELL_COUNT * MAX_STACK;
@@ -11,6 +11,7 @@ const BLOCK_HEIGHT = 0.82;
 const CENTER = (PLATE_SIZE - 1) / 2;
 const HOME = { radius: 18.9, polar: Math.PI * 0.31, azimuth: Math.PI / 4 };
 const HOME_TARGET = new THREE.Vector3(0, 0.45, 0);
+const EXPORT_SIZE = 1600;
 const white = new THREE.Color(0xffffff);
 
 export interface BuildPiece {
@@ -36,6 +37,54 @@ function column(cell: number): number {
 
 function row(cell: number): number {
   return Math.floor(cell / PLATE_SIZE) - CENTER;
+}
+
+function exportCameraFor(camera: THREE.PerspectiveCamera, target: THREE.Vector3, plate: Plate) {
+  const corners = [-4.05, 4.05].flatMap((x) => [-4.05, 4.05].map((z) => new THREE.Vector3(x, -0.29, z)));
+  plate.forEach((stack, cell) => {
+    if (!stack.length) return;
+    const top = stack.length * BLOCK_HEIGHT + 0.04;
+    for (const dx of [-0.49, 0.49]) {
+      for (const dz of [-0.49, 0.49]) corners.push(new THREE.Vector3(column(cell) + dx, top, row(cell) + dz));
+    }
+  });
+
+  const center = new THREE.Box3().setFromPoints(corners).getCenter(new THREE.Vector3());
+  const direction = camera.position.clone().sub(target).normalize();
+  const exportCamera = camera.clone();
+  exportCamera.position.copy(center).add(direction);
+  exportCamera.lookAt(center);
+  const inverse = exportCamera.quaternion.clone().invert();
+  const slope = Math.tan(THREE.MathUtils.degToRad(exportCamera.fov) / 2);
+  // Keep the model in the left part of the square, with room for the signature.
+  const distance = Math.max(...corners.map((point) => {
+    const p = point.sub(center).applyQuaternion(inverse);
+    return p.z + Math.max(Math.abs(p.x) / (slope * 0.68), Math.abs(p.y) / (slope * 0.77));
+  }));
+  exportCamera.position.copy(center).addScaledVector(direction, distance * 1.05);
+  exportCamera.setViewOffset(EXPORT_SIZE, EXPORT_SIZE, 160, 0, EXPORT_SIZE, EXPORT_SIZE);
+  return exportCamera;
+}
+
+function drawExportSignature(context: CanvasRenderingContext2D, mascot: HTMLImageElement): void {
+  const x = 1375;
+  const baseline = 1356;
+  const height = 590;
+  const width = mascot.naturalWidth * height / mascot.naturalHeight;
+  context.save();
+  context.translate(x, baseline);
+  context.scale(1, 0.23);
+  const shadow = context.createRadialGradient(0, 0, 4, 0, 0, 100);
+  shadow.addColorStop(0, 'rgba(43, 65, 90, 0.24)');
+  shadow.addColorStop(1, 'rgba(43, 65, 90, 0)');
+  context.fillStyle = shadow;
+  context.fillRect(-100, -100, 200, 200);
+  context.restore();
+  context.drawImage(mascot, x - width * 0.54, baseline - height, width, height);
+  context.font = '600 26px system-ui, sans-serif';
+  context.textAlign = 'center';
+  context.fillStyle = '#334760';
+  context.fillText('Aness Bouziani', x, baseline + 53);
 }
 
 export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => void) {
@@ -74,7 +123,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   key.position.set(-5, 10, 7);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.3, far: 24 });
+  Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.3, far: 28 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.035;
   scene.add(ambient, key);
@@ -146,6 +195,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   const stickers = new Map<BuildPiece, THREE.InstancedMesh>();
   const cubeCells: number[] = [];
   const blockColor = new THREE.Color();
+  let tallestStack = 0;
 
   const preview = new THREE.Mesh(cubeGeometry, new THREE.MeshBasicMaterial({
     transparent: true, opacity: 0.35, depthWrite: false,
@@ -171,9 +221,13 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     function paint(): void {
       context.clearRect(0, 0, 128, 128);
+      context.beginPath();
+      context.arc(64, 64, 60, 0, Math.PI * 2);
+      context.fillStyle = '#f8fbff';
+      context.fill();
       const { image } = piece;
       if (image.complete && image.naturalWidth && image.naturalHeight) {
-        const scale = 112 / Math.max(image.naturalWidth, image.naturalHeight);
+        const scale = 86 / Math.max(image.naturalWidth, image.naturalHeight);
         const width = image.naturalWidth * scale;
         const height = image.naturalHeight * scale;
         context.drawImage(image, (128 - width) / 2, (128 - height) / 2, width, height);
@@ -202,8 +256,10 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
 
   function setBuild(plate: Plate, snap?: Snap): void {
     cubeCells.length = 0;
+    tallestStack = 0;
     for (const batch of stickers.values()) batch.count = 0;
     plate.forEach((stack, cell) => {
+      tallestStack = Math.max(tallestStack, stack.length);
       const x = column(cell);
       const z = row(cell);
       stack.forEach((piece, level) => {
@@ -314,25 +370,20 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     camera.updateProjectionMatrix();
   }
 
-  function snapshot(): HTMLCanvasElement {
+  function snapshot(plate: Plate, mascot: HTMLImageElement): HTMLCanvasElement {
     const output = document.createElement('canvas');
-    const size = 1600;
-    output.width = output.height = size;
+    output.width = output.height = EXPORT_SIZE;
     const context = output.getContext('2d')!;
-    const exportCamera = camera.clone();
-    exportCamera.aspect = 1;
-    exportCamera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(
-      Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * Math.max(1, camera.aspect),
-    ));
-    exportCamera.updateProjectionMatrix();
+    const exportCamera = exportCameraFor(camera, controls.target, plate);
     const pixelRatio = renderer.getPixelRatio();
     const showGuide = guide.visible;
     guide.visible = false;
     try {
       renderer.setPixelRatio(1);
-      renderer.setSize(size, size, false);
+      renderer.setSize(EXPORT_SIZE, EXPORT_SIZE, false);
       renderer.render(scene, exportCamera);
       context.drawImage(canvas, 0, 0);
+      drawExportSignature(context, mascot);
     } finally {
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(viewportWidth, viewportHeight, false);
@@ -348,11 +399,12 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
     orbit: (azimuth: number, polar: number, immediate: boolean) => moveCamera((v) => { v.theta += azimuth; v.phi += polar; }, immediate),
     zoom: (factor: number, immediate: boolean) => moveCamera((v) => { v.radius *= factor; }, immediate),
     top: (immediate: boolean) => moveCamera((v) => { v.phi = 0.028; }, immediate),
+    isTopView: () => controls.getPolarAngle() < 0.09,
     reset: (immediate: boolean) => moveCamera((v) => {
-      v.radius = HOME.radius;
+      v.radius = HOME.radius + Math.max(0, tallestStack - 3) * 0.9;
       v.phi = HOME.polar;
       v.theta += Math.atan2(Math.sin(HOME.azimuth - v.theta), Math.cos(HOME.azimuth - v.theta));
-    }, immediate, HOME_TARGET),
+    }, immediate, new THREE.Vector3(0, Math.max(HOME_TARGET.y, tallestStack * BLOCK_HEIGHT / 2 - 0.6), 0)),
   };
 }
 
