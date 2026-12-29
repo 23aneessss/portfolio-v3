@@ -18,6 +18,7 @@ import Base from '../layouts/Base.astro';
         <span class="dot dot-y"></span>
         <span class="dot dot-g"></span>
         <span class="term-title">visitor@aness — zsh</span>
+        <span class="term-progress" id="term-progress" aria-live="polite" hidden></span>
       </div>
       <div class="term-body" id="term-body">
         <div class="term-out" id="term-out" aria-live="polite"></div>
@@ -40,17 +41,30 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
-  import { PROJECTS, type Project } from '../data/projects';
+  import { PROJECTS } from '../data/projects';
+  import {
+    HOME, PROJECTS_PATH, VAULT_PATH, isTerminalDirectory, loadFlags, missions,
+    readTerminalFile, resolveTerminalPath, saveFlags, terminalEntries,
+  } from '../scripts/terminal-quest';
 
   const out = document.getElementById('term-out')!;
   const line = document.getElementById('term-line')!;
   const input = document.getElementById('term-input')! as HTMLInputElement;
   const body = document.getElementById('term-body')!;
   const term = document.getElementById('term')!;
+  const progress = document.getElementById('term-progress')!;
 
-  let cwd: '~' | '~/projects' = '~';
+  let cwd: string = HOME;
   const history: string[] = [];
   let histIdx = -1;
+  const flags = loadFlags();
+
+  const showProgress = () => {
+    progress.hidden = false;
+    progress.textContent = `${flags.size}/${missions.length} flags`;
+    progress.classList.toggle('complete', flags.size === missions.length);
+  };
+  if (flags.size) showProgress();
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -77,109 +91,241 @@ import Base from '../layouts/Base.astro';
     `<button class="cmd-link" data-cmd="${esc(cmd)}">${esc(label)}</button>`;
 
   const contextHint = () => {
-    if (cwd === '~') printHint(`type ${cmdLink('cd projects')} to see my work`);
-    else printHint(`type ${cmdLink('ls')} to list projects, then <span class="code">cat &lt;name&gt;</span> to open one`);
+    if (cwd === HOME) printHint(`try ${cmdLink('cd projects')} or pick up a ${cmdLink('mission')}`);
+    else printHint(`try ${cmdLink('ls')} or return home with ${cmdLink('cd')}`);
   };
 
-  // ---------- commands ----------
+  // ---------- virtual files and navigation ----------
 
-  const doLs = (arg?: string) => {
-    const target = arg?.replace(/\/$/, '');
-    if (cwd === '~' && (!target || target === '.' || target === '~')) {
-      print(`<span class="dir">projects/</span> &nbsp;<span class="dim">readme.txt</span>`);
-      printHint(`${cmdLink('cd projects')} then ${cmdLink('ls')}`);
-      return;
-    }
-    if (target && target !== 'projects' && target !== '.' && cwd === '~') {
-      printErr(`ls: ${target}: No such file or directory`);
-      printHint(`try ${cmdLink('ls projects')}`);
-      return;
-    }
-    // listing the projects
-    const cols = PROJECTS.map((p) => cmdLink(`cat ${p.slug}`, p.slug)).join('');
-    print(`<div class="ls-grid">${cols}</div>`);
-    printHint(`open one with <span class="code">cat &lt;name&gt;</span> — e.g. ${cmdLink(`cat ${PROJECTS[0].slug}`)}`);
+  const vaultLocked = (path: string) =>
+    flags.size < missions.length && (path === VAULT_PATH || path.startsWith(VAULT_PATH + '/'));
+
+  const canEnter = (path: string) => {
+    if (!vaultLocked(path)) return true;
+    printErr(`vault: locked (${flags.size}/${missions.length} flags)`);
+    printHint(`check ${cmdLink('mission')} to find the remaining flags`);
+    return false;
   };
 
-  const doCd = (arg?: string) => {
-    const t = (arg ?? '~').replace(/\/$/, '');
-    if (t === '~' || t === '' || t === '..' && cwd === '~/projects') {
-      cwd = t === '..' || t === '~' || t === '' ? '~' : cwd;
+  const folderArg = (command: string, args: string[]) => {
+    const target = args.find((arg) => arg !== '-a') ?? '.';
+    const path = resolveTerminalPath(cwd, target);
+    if (!canEnter(path)) return;
+    if (!isTerminalDirectory(path)) {
+      printErr(`${command}: ${target}: No such directory`);
       return;
     }
-    if (t === 'projects' || t === '~/projects' || t === './projects') {
-      if (cwd === '~/projects') {
-        printErr(`cd: already in ~/projects`);
-        printHint(`type ${cmdLink('ls')} to list projects`);
-        return;
-      }
-      cwd = '~/projects';
-      print(`<span class="dim">→ entered</span> <span class="p-path">~/projects</span> <span class="dim">— ${PROJECTS.length} projects inside</span>`);
+    return { path, all: args.includes('-a') };
+  };
+
+  const doLs = (args: string[]) => {
+    const folder = folderArg('ls', args);
+    if (!folder) return;
+    const entries = terminalEntries(folder.path, folder.all);
+    const names = entries.filter(({ kind }) => kind !== 'project').map((entry) => {
+      const dir = entry.kind === 'directory';
+      return cmdLink(`${dir ? 'cd' : 'cat'} ${entry.path}`, entry.name + (dir ? '/' : ''))
+        + (vaultLocked(entry.path) ? ' <span class="dim">[locked]</span>' : '');
+    });
+    if (names.length) print(names.join('&nbsp;&nbsp; '));
+    const projects = entries.filter(({ kind }) => kind === 'project');
+    if (projects.length) {
+      const cols = projects.map(({ path, name }) => cmdLink(`cat ${path}`, name)).join('');
+      print(`<div class="ls-grid">${cols}</div>`);
+      printHint(`open a project with ${cmdLink(`cat ${projects[0].path}`, `cat ${projects[0].name}`)} or try ${cmdLink(`inspect ${projects[0].name}`)}`);
+    }
+  };
+
+  const treeLines = (path: string, all: boolean, pad = ''): string[] => {
+    const entries = terminalEntries(path, all);
+    return entries.flatMap((entry, i) => {
+      const last = i === entries.length - 1;
+      const label = entry.name + (entry.kind === 'directory' ? '/' : '');
+      const locked = vaultLocked(entry.path);
+      const current = pad + (last ? '└── ' : '├── ') + label + (locked ? ' [locked]' : '');
+      return entry.kind === 'directory' && !locked
+        ? [current, ...treeLines(entry.path, all, pad + (last ? '    ' : '│   '))]
+        : [current];
+    });
+  };
+
+  const doTree = (args: string[]) => {
+    const folder = folderArg('tree', args);
+    if (folder) print(esc([folder.path, ...treeLines(folder.path, folder.all)].join('\n')));
+  };
+
+  const doCd = (arg: string = HOME) => {
+    const path = resolveTerminalPath(cwd, arg);
+    if (!canEnter(path)) return;
+    if (!isTerminalDirectory(path)) {
+      printErr(`cd: no such directory: ${arg}`);
+      printHint(`try ${cmdLink('tree ~')}`);
+      return;
+    }
+    cwd = path;
+    if (path === PROJECTS_PATH) {
+      print(`<span class="dim">→ entered</span> <span class="p-path">${PROJECTS_PATH}</span> <span class="dim">(${PROJECTS.length} projects)</span>`);
       printHint(`type ${cmdLink('ls')} to list them`);
-      return;
+    } else if (path === VAULT_PATH) {
+      print('<span class="mission-found">AFTER HOURS COMPLETE</span>');
+      printHint(`the final note is in ${cmdLink('cat readme.txt')}`);
     }
-    if (t === '..') {
-      cwd = '~';
-      return;
-    }
-    printErr(`cd: no such directory: ${t}`);
-    printHint(`the only place worth visiting is ${cmdLink('cd projects')}`);
   };
-
-  const findProject = (name: string) =>
-    PROJECTS.find((p) => p.slug === name.toLowerCase().replace(/^(\.\/|~\/projects\/|projects\/)/, ''));
 
   const closest = (name: string) => {
     const n = name.toLowerCase();
-    return PROJECTS.find((p) => p.slug.startsWith(n) || p.slug.includes(n));
+    return n ? PROJECTS.find((p) => p.slug.startsWith(n) || p.slug.includes(n)) : undefined;
   };
 
   const doCat = (arg?: string) => {
     if (!arg) {
       printErr('cat: missing operand');
-      printHint(`usage: <span class="code">cat &lt;project&gt;</span> — run ${cmdLink('ls')} to see the names`);
+      printHint(`usage: <span class="code">cat &lt;file or project&gt;</span> · ${cmdLink('ls')} lists the names`);
       return;
     }
-    if (arg === 'readme.txt' && cwd === '~') {
-      print(`<span class="dim">Hi, I'm Aness — full-stack & mobile developer.<br/>Everything I build lives in</span> <span class="dir">projects/</span><span class="dim">. Go take a look.</span>`);
-      printHint(`${cmdLink('cd projects')}`);
+    const path = resolveTerminalPath(cwd, arg);
+    if (!canEnter(path)) return;
+    const file = readTerminalFile(path);
+    if (file !== undefined) {
+      print(esc(file));
+      if (path === '~/readme.txt') printHint(`${cmdLink('cd ~/projects')} · ${cmdLink('mission')}`);
+      if (path === '~/.notes/readme.txt') printHint(`${cmdLink('grep beacon ~/.notes/shift.log')} · ${cmdLink('coffee')}`);
+      if (path === '~/lab/readme.txt') printHint(cmdLink('cat ~/lab/pager.log'));
+      if (path === '~/vault/readme.txt') printHint(cmdLink('cat ~/vault/blueprints.txt'));
+      if (path === '~/vault/blueprints.txt') printHint(`${cmdLink('open /stack')} · ${cmdLink('open /contact')} · ${cmdLink('open /about')}`);
       return;
     }
-    if ((arg === 'projects' || arg === 'projects/') && cwd === '~') {
-      printErr('cat: projects: Is a directory');
-      printHint(`enter it first: ${cmdLink('cd projects')}`);
+    if (isTerminalDirectory(path)) {
+      printErr(`cat: ${arg}: Is a directory`);
+      printHint(`enter it with ${cmdLink(`cd ${path}`)}`);
       return;
     }
-    const inProjects = cwd === '~/projects' || /^(projects|~\/projects)\//.test(arg);
-    if (!inProjects) {
-      printErr(`cat: ${arg}: No such file or directory`);
-      printHint(`my projects live in <span class="p-path">~/projects</span> — type ${cmdLink('cd projects')} first`);
+    const project = PROJECTS.find(({ slug }) => path === `${PROJECTS_PATH}/${slug}`);
+    if (project) {
+      print(`<span class="dim">→ opening</span> <span class="p-path">${esc(project.slug)}</span> <span class="dim">…</span>`);
+      setTimeout(() => { window.location.href = `/work/${project.slug}`; }, 260);
       return;
     }
-    const p = findProject(arg);
-    if (!p) {
-      printErr(`cat: ${arg.replace(/^.*\//, '')}: No such project`);
-      const near = closest(arg.replace(/^.*\//, ''));
-      if (near) printHint(`did you mean ${cmdLink(`cat ${near.slug}`)}? run ${cmdLink('ls')} to see everything`);
-      else printHint(`run ${cmdLink('ls')} to see the available projects`);
+    printErr(`cat: ${arg}: No such file or project`);
+    const near = path.startsWith(PROJECTS_PATH + '/') ? closest(arg.split('/').at(-1) ?? '') : undefined;
+    if (near) printHint(`did you mean ${cmdLink(`cat ${PROJECTS_PATH}/${near.slug}`, `cat ${near.slug}`)}?`);
+    else printHint(`see what's here with ${cmdLink('ls')}`);
+  };
+
+  const doGrep = (needle?: string, name?: string) => {
+    if (!needle || !name) {
+      printErr('usage: grep <text> <file>');
       return;
     }
-    print(`<span class="dim">→ opening</span> <span class="p-path">${esc(p.slug)}</span> <span class="dim">…</span>`);
-    setTimeout(() => { window.location.href = `/work/${p.slug}`; }, 260);
+    const path = resolveTerminalPath(cwd, name);
+    if (!canEnter(path)) return;
+    const file = readTerminalFile(path);
+    if (file === undefined) {
+      printErr(`grep: ${name}: No such text file`);
+      return;
+    }
+    const hits = file.split('\n').filter((line) => line.toLowerCase().includes(needle.toLowerCase()));
+    if (!hits.length) {
+      print(`grep: no matches for ${esc(needle)}`, 'dim');
+      return;
+    }
+    print(esc(hits.join('\n')));
+    const found = missions.find(({ flag }) => hits.some((line) => line.includes(flag)));
+    if (found) printHint(cmdLink(`submit ${found.flag}`));
+  };
+
+  const openPage = (arg?: string) => {
+    if (arg === '/stack' || arg === '/contact' || arg === '/about') window.location.href = arg;
+    else doCat(arg);
+  };
+
+  // ---------- After Hours ----------
+
+  const printFlag = (flag: string) => {
+    print(`<span class="mission-found">${esc(flag)}</span>`);
+    printHint(cmdLink(`submit ${flag}`));
+  };
+
+  const doInspect = (slug?: string) => {
+    const project = slug && PROJECTS.find((p) => p.slug === slug.toLowerCase());
+    if (!project) {
+      printErr(slug ? `inspect: ${slug}: No such project` : 'usage: inspect <project>');
+      printHint(cmdLink('ls ~/projects'));
+      return;
+    }
+    print(`<span class="banner">${esc(project.name)}</span>  <span class="dim">${esc(project.year)}</span>`);
+    print(esc(project.summary));
+    print(`<span class="dim">${esc(project.stack.join(' · '))}</span>`);
+    printHint(cmdLink(`open ${PROJECTS_PATH}/${project.slug}`, 'open full project'));
+    if (project.slug === 'focusnotch') printFlag(missions[1].flag);
+  };
+
+  const doMission = () => {
+    showProgress();
+    print(`<span class="banner">AFTER HOURS</span>  <span class="dim">${flags.size}/${missions.length} flags</span>`);
+    print(`Recover three flags from the terminal. Submit each one to open the vault.`);
+    missions.forEach(({ title, flag }, i) => {
+      const found = flags.has(flag);
+      print(`<span class="${found ? 'mission-found' : 'dim'}">${found ? '[found]' : '[open]'}</span> ${i + 1}. ${esc(title)}`);
+    });
+    printHint(flags.size === missions.length
+      ? cmdLink('cd ~/vault')
+      : `stuck? ${cmdLink('hint')} gives you a nudge`);
+  };
+
+  const doHint = (number?: string) => {
+    const mission = number === undefined
+      ? missions.find(({ flag }) => !flags.has(flag))
+      : /^[1-3]$/.test(number) ? missions[Number(number) - 1] : undefined;
+    if (mission) printHint(`${esc(mission.hint)} ${cmdLink(mission.command)}`);
+    else if (number === undefined) printHint(`the vault is open · ${cmdLink('cd ~/vault')}`);
+    else printErr('usage: hint [1–3]');
+  };
+
+  const doSubmit = (value?: string) => {
+    const flag = missions.find(({ flag }) => flag === value?.toUpperCase());
+    if (!flag) {
+      printErr(value ? 'submit: unknown flag' : 'usage: submit FLAG{…}');
+      printHint(cmdLink('mission'));
+      return;
+    }
+    if (flags.has(flag.flag)) {
+      print('Already captured.', 'dim');
+      return;
+    }
+    flags.add(flag.flag);
+    saveFlags(flags);
+    showProgress();
+    print(`<span class="mission-found">Captured</span> ${esc(flag.title)} <span class="dim">(${flags.size}/${missions.length})</span>`);
+    if (flags.size === missions.length) printHint(`vault unlocked · ${cmdLink('cd ~/vault')}`);
+  };
+
+  const doTune = (word?: string) => {
+    if (word?.toLowerCase() === 'dock') {
+      print('Receiver online. One packet came through.');
+      printFlag(missions[2].flag);
+    } else {
+      printErr(word ? 'tune: no signal on that call sign' : 'usage: tune <call sign>');
+      printHint(cmdLink('cat ~/lab/readme.txt'));
+    }
   };
 
   const doHelp = () => {
-    print(
-      [
-        `<span class="code">cd projects</span>   <span class="dim">enter the projects folder</span>`,
-        `<span class="code">ls</span>            <span class="dim">list what's inside</span>`,
-        `<span class="code">cat &lt;name&gt;</span>    <span class="dim">open a project (info, repo, live link)</span>`,
-        `<span class="code">pwd</span>           <span class="dim">where am I?</span>`,
-        `<span class="code">clear</span>         <span class="dim">clean the screen</span>`,
-        `<span class="code">exit</span>          <span class="dim">back to the homepage</span>`,
-      ].join('<br/>')
-    );
-    printHint(`↑/↓ history · Tab autocomplete · click any ${cmdLink('ls', 'highlighted')} command to run it`);
+    const help = [
+      ['ls [-a] [path]', 'list files and directories'],
+      ['cd <path> / pwd', 'move around or see your current path'],
+      ['tree [-a] [path]', 'show the directory tree'],
+      ['cat <name>', 'read a file or open a project'],
+      ['inspect <project>', 'preview a project right here'],
+      ['grep <text> <file>', 'find matching lines in a file'],
+      ['mission / hint [1–3]', 'open the challenge log or ask for a clue'],
+      ['submit <flag>', 'register a flag'],
+      ['history / clear / exit', 'recall commands, clear the screen, or go home'],
+    ];
+    print(help.map(([command, description]) =>
+      `<span class="code">${esc(command.padEnd(23))}</span><span class="dim">${description}</span>`
+    ).join('<br/>'));
+    printHint('↑/↓ history · Tab autocomplete · highlighted commands are clickable');
   };
 
   let exitTimer = 0;
@@ -202,7 +348,9 @@ import Base from '../layouts/Base.astro';
     history.push(cmdline);
     histIdx = history.length;
 
-    const [cmd, ...args] = cmdline.split(/\s+/);
+    const [cmd, ...args] = cmdline.match(/"[^"]*"|'[^']*'|\S+/g)!.map((part) =>
+      /^["'].*["']$/.test(part) && part[0] === part.at(-1) ? part.slice(1, -1) : part,
+    );
     const command = cmd.toLowerCase();
     const arg = args.join(' ');
 
@@ -215,21 +363,59 @@ import Base from '../layouts/Base.astro';
       case 'ls':
       case 'll':
       case 'dir':
-        doLs(args[0]);
+        doLs(args);
+        break;
+      case 'tree':
+        doTree(args);
         break;
       case 'cd':
         doCd(args[0]);
         break;
       case 'cat':
-      case 'open':
       case 'less':
       case 'more':
       case 'vim':
       case 'nano':
         doCat(args[0]);
         break;
+      case 'open':
+        openPage(args[0]);
+        break;
+      case 'grep':
+        doGrep(args[0], args[1]);
+        break;
+      case 'inspect':
+        doInspect(args[0]);
+        break;
+      case 'mission':
+      case 'flags':
+        doMission();
+        break;
+      case 'hint':
+        doHint(args[0]);
+        break;
+      case 'submit':
+        doSubmit(args[0]);
+        break;
+      case 'tune':
+        doTune(args[0]);
+        break;
+      case 'history':
+        print(esc(history.slice(-15).join('\n')));
+        break;
+      case 'neofetch':
+        print(`<span class="banner">aness.sh</span>
+<span class="dim">user  </span> visitor
+<span class="dim">home  </span> /home/visitor
+<span class="dim">work  </span> ${PROJECTS.length} projects
+<span class="dim">quest </span> ${flags.size}/${missions.length} flags`);
+        break;
+      case 'coffee':
+        print(['    ( (', '     ) )', '  .-------.', '  |       |)', '  \\_______/'].join('\n'));
+        print('A fresh cup for the night shift.', 'dim');
+        break;
       case 'pwd':
-        print(esc(cwd === '~' ? '/home/visitor' : '/home/visitor/projects'));
+        print(esc('/home/visitor' + cwd.slice(1)));
         break;
       case 'whoami':
         print('visitor <span class="dim">— a person with excellent taste in portfolios</span>');
@@ -242,7 +428,7 @@ import Base from '../layouts/Base.astro';
           printErr('rm: still no. especially not with sudo.');
         } else {
           printErr('visitor is not in the sudoers file. This incident will be reported.');
-          printHint(`no root needed here — just ${cmdLink('cd projects')}`);
+          printHint(`try ${cmdLink('cd ~/projects')}`);
         }
         break;
       case 'rm':
@@ -279,7 +465,10 @@ import Base from '../layouts/Base.astro';
     scroll();
   };
 
-  const COMMANDS = ['help', 'ls', 'cd', 'cat', 'pwd', 'clear', 'whoami', 'exit', 'echo'];
+  const COMMANDS = [
+    'help', 'ls', 'tree', 'cd', 'cat', 'open', 'grep', 'inspect', 'mission', 'flags',
+    'hint', 'submit', 'history', 'neofetch', 'pwd', 'clear', 'whoami', 'exit', 'echo',
+  ];
 
   const complete = () => {
     const v = input.value;
@@ -287,10 +476,19 @@ import Base from '../layouts/Base.astro';
     const last = parts[parts.length - 1];
     if (!last) return;
     let pool: string[] = [];
+    const command = parts[0].toLowerCase();
     if (parts.length === 1) pool = COMMANDS;
-    else if (parts[0] === 'cd') pool = cwd === '~' ? ['projects'] : ['..'];
-    else if (parts[0] === 'cat' || parts[0] === 'open')
-      pool = cwd === '~/projects' ? PROJECTS.map((p) => p.slug) : ['readme.txt', 'projects'];
+    else if (command === 'inspect') pool = PROJECTS.map(({ slug }) => slug);
+    else if (['cd', 'cat', 'open', 'ls', 'tree'].includes(command)) {
+      const base = last.slice(0, last.lastIndexOf('/') + 1);
+      const directory = resolveTerminalPath(cwd, base);
+      if (!vaultLocked(directory)) {
+        pool = terminalEntries(directory, last.slice(base.length).startsWith('.'))
+          .filter(({ kind }) => !['cd', 'ls', 'tree'].includes(command) || kind === 'directory')
+          .map(({ name, kind }) => base + name + (kind === 'directory' ? '/' : ''));
+        if (!base && cwd !== HOME && ['cd', 'ls', 'tree'].includes(command)) pool.push('..');
+      }
+    }
     const hits = pool.filter((c) => c.startsWith(last.toLowerCase()));
     if (hits.length === 1) {
       parts[parts.length - 1] = hits[0];
@@ -352,10 +550,8 @@ import Base from '../layouts/Base.astro';
     if (!btn) return;
     input.value = '';
     run(btn.dataset.cmd!);
+    renderLine();
     input.focus();
-  });
-
-  document.addEventListener('keydown', (e) => {
   });
 
   // ---------- boot ----------
@@ -364,7 +560,7 @@ import Base from '../layouts/Base.astro';
     `<span class="banner">aness.sh</span> <span class="dim">— portfolio terminal</span><br/>` +
       `<span class="dim">Last login: just now, from somewhere on the internet</span>`
   );
-  print(`my work lives in <span class="dir">~/projects</span> — type ${cmdLink('cd projects')} to get in, or ${cmdLink('help')} if you're lost.`);
+  print(`Browse ${cmdLink('cd ~/projects', '~/projects')} or start the ${cmdLink('mission', 'After Hours mission')}. ${cmdLink('help')} lists commands.`);
   renderLine();
   input.focus();
 </script>
@@ -466,6 +662,12 @@ import Base from '../layouts/Base.astro';
     font-size: 12.5px;
     color: #8a8f98;
   }
+  .term-progress {
+    margin-inline-start: auto;
+    color: #ffd58a;
+    font: 11px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  .term-progress.complete { color: #7ee787; }
   .term-body {
     flex: 1;
     min-height: 0;
@@ -499,6 +701,7 @@ import Base from '../layouts/Base.astro';
   .term-body :global(.dim) { color: #8a8f98; }
   .term-body :global(.echo) { color: #d7dae0; white-space: pre-wrap; }
   .term-body :global(.banner) { color: #6fbbff; font-weight: 700; }
+  .term-body :global(.mission-found) { color: #7ee787; font-weight: 700; }
   .term-body :global(.p-user) { color: #7ee787; }
   .term-body :global(.p-path) { color: #6fbbff; }
   .term-body :global(.p-sep) { color: #8a8f98; }
@@ -560,6 +763,7 @@ import Base from '../layouts/Base.astro';
       font-size: 12.5px;
       padding: 14px 12px;
     }
+    .term-title { font-size: 11px; }
     .term-body :global(.ls-grid) {
       grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     }
