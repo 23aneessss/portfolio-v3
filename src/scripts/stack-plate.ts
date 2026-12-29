@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-export const PLATE_SIZE = 8;
+export const PLATE_SIZE = 10;
 export const MAX_STACK = 8;
 
 const CELL_COUNT = PLATE_SIZE ** 2;
 const MAX_CUBES = CELL_COUNT * MAX_STACK;
 const BLOCK_HEIGHT = 0.82;
 const CENTER = (PLATE_SIZE - 1) / 2;
-const HOME = { radius: 18.9, polar: Math.PI * 0.31, azimuth: Math.PI / 4 };
+const PLATE_EDGE = (PLATE_SIZE + 0.1) / 2;
+const HOME = { radius: PLATE_SIZE * 2.25, polar: Math.PI * 0.31, azimuth: Math.PI / 4 };
 const HOME_TARGET = new THREE.Vector3(0, 0.45, 0);
 const EXPORT_SIZE = 1600;
 const white = new THREE.Color(0xffffff);
@@ -40,7 +41,8 @@ function row(cell: number): number {
 }
 
 function exportCameraFor(camera: THREE.PerspectiveCamera, target: THREE.Vector3, plate: Plate) {
-  const corners = [-4.05, 4.05].flatMap((x) => [-4.05, 4.05].map((z) => new THREE.Vector3(x, -0.29, z)));
+  const edges = [-PLATE_EDGE, PLATE_EDGE];
+  const corners = edges.flatMap((x) => edges.map((z) => new THREE.Vector3(x, -0.29, z)));
   plate.forEach((stack, cell) => {
     if (!stack.length) return;
     const top = stack.length * BLOCK_HEIGHT + 0.04;
@@ -123,7 +125,10 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   key.position.set(-5, 10, 7);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 0.3, far: 28 });
+  const shadowExtent = PLATE_SIZE + 2;
+  Object.assign(key.shadow.camera, {
+    left: -shadowExtent, right: shadowExtent, top: shadowExtent, bottom: -shadowExtent, near: 0.3, far: 28,
+  });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.035;
   scene.add(ambient, key);
@@ -138,7 +143,7 @@ export function createPlateView(canvas: HTMLCanvasElement, invalidate: () => voi
   scene.add(floor);
 
   const base = new THREE.Mesh(
-    new RoundedBoxGeometry(8.1, 0.26, 8.1, 2, 0.07),
+    new RoundedBoxGeometry(PLATE_EDGE * 2, 0.26, PLATE_EDGE * 2, 2, 0.07),
     new THREE.MeshStandardMaterial({ color: 0xa6bdd5, roughness: 0.66 }),
   );
   base.position.y = -0.16;
