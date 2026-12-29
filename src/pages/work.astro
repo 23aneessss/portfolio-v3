@@ -189,7 +189,7 @@ import Base from '../layouts/Base.astro';
     if (file !== undefined) {
       print(esc(file));
       if (path === '~/readme.txt') printHint(`${cmdLink('cd ~/projects')} · ${cmdLink('mission')}`);
-      if (path === '~/.notes/readme.txt') printHint(`${cmdLink('grep beacon ~/.notes/shift.log')} · ${cmdLink('coffee')}`);
+      if (path === '~/.notes/readme.txt') printHint(`${cmdLink('cat ~/.notes/runs.log')} · ${cmdLink('cat ~/.notes/shift.log')} · ${cmdLink('coffee')}`);
       if (path === '~/lab/readme.txt') printHint(cmdLink('cat ~/lab/pager.log'));
       if (path === '~/vault/readme.txt') printHint(cmdLink('cat ~/vault/blueprints.txt'));
       if (path === '~/vault/blueprints.txt') printHint(`${cmdLink('open /stack')} · ${cmdLink('open /contact')} · ${cmdLink('open /about')}`);
@@ -230,8 +230,6 @@ import Base from '../layouts/Base.astro';
       return;
     }
     print(esc(hits.join('\n')));
-    const found = missions.find(({ flag }) => hits.some((line) => line.includes(flag)));
-    if (found) printHint(cmdLink(`submit ${found.flag}`));
   };
 
   const openPage = (arg?: string) => {
@@ -257,7 +255,7 @@ import Base from '../layouts/Base.astro';
     print(esc(project.summary));
     print(`<span class="dim">${esc(project.stack.join(' · '))}</span>`);
     printHint(cmdLink(`open ${PROJECTS_PATH}/${project.slug}`, 'open full project'));
-    if (project.slug === 'focusnotch') printFlag(missions[1].flag);
+    if (project.slug === 'focusnotch') print('<span class="dim">build stamp</span>  channel=local · access=locked · mode=focus');
   };
 
   const doMission = () => {
