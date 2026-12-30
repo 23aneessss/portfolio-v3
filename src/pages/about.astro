@@ -49,8 +49,8 @@ const lastEdited = `${now.getUTCDate()} ${months[now.getUTCMonth()]} ${now.getUT
       <!-- ───────── infobox (vcard, right side) ───────── -->
       <aside class="infobox">
         <div class="ib-name">Aness Bouziani</div>
-        <img class="ib-photo" src="/avatar.webp" alt="Aness Bouziani" />
-        <div class="ib-cap">Aness in 2025</div>
+        <img class="ib-photo" src="/about-portrait.jpeg" alt="Aness Bouziani" width="1498" height="1063" />
+        <div class="ib-cap">Aness in 2026</div>
         <table class="ib-table">
           <tbody>
             <tr><th scope="row">Born</th><td>Algiers, Algeria</td></tr>
@@ -441,9 +441,7 @@ const lastEdited = `${now.getUTCDate()} ${months[now.getUTCMonth()]} ${now.getUT
   .ib-photo {
     display: block;
     width: 100%;
-    height: 280px;
-    object-fit: cover;
-    object-position: top;
+    height: auto;
     background: #dde2e8;
   }
   .ib-cap {
@@ -682,7 +680,6 @@ const lastEdited = `${now.getUTCDate()} ${months[now.getUTCMonth()]} ${now.getUT
       width: auto;
       margin: 10px 0 16px;
     }
-    .ib-photo { height: 240px; }
     .page-title { font-size: 26px; }
     .wiki h2 { font-size: 20px; }
     .lede { font-size: 16px; }
