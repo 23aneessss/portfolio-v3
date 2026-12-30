@@ -8,6 +8,7 @@ const LINKS = {
   instagram: 'https://www.instagram.com/23aneesssss?igsh=MWlsdG9vamV0a2Nwbg%3D%3D&utm_source=qr',
   facebook: 'https://www.facebook.com/share/1HvSEUu7Vx/?mibextid=wwXIfr',
   whatsapp: 'https://wa.me/213782594339',
+  etic: 'https://etic-club.com',
   phone: 'tel:+213782594339',
   discord: 'anesbouziani', // username only — copied to clipboard (no public profile URL by username)
 };
@@ -36,6 +37,7 @@ const GRID: App[] = [
   { name: 'Maps', icon: '/icons/maps.jpg', msg: '📍 Algiers, Algeria — remote-friendly' },
   { name: 'Safari', icon: '/icons/safari.jpg', msg: "you're already on the best website 😎" },
   { name: 'Music', icon: '/icons/music.jpg', msg: 'house beats to debug to 🎧' },
+  { name: 'ETIC Club', icon: '/etic-logo.png', href: LINKS.etic },
 ];
 
 const DOCK: App[] = [
@@ -595,6 +597,7 @@ const external = (href?: string) =>
   .grid .app:nth-child(10) { animation-delay: 0.41s; }
   .grid .app:nth-child(11) { animation-delay: 0.45s; }
   .grid .app:nth-child(12) { animation-delay: 0.49s; }
+  .grid .app:nth-child(13) { animation-delay: 0.53s; }
 
   /* one size for every icon on the phone — grid AND dock */
   .tile {
