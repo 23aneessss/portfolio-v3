@@ -82,6 +82,7 @@ import Base from '../layouts/Base.astro';
     scroll();
   };
 
+
   const printCmd = (cmd: string) => print(promptHTML() + `<span class="echo">${esc(cmd)}</span>`);
   const printErr = (msg: string) => print(esc(msg), 'err');
   const printHint = (msg: string) => print(`<span class="dim">hint:</span> ${msg}`, 'hint');
